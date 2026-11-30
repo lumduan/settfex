@@ -12,6 +12,13 @@ on:
       - "uv.lock"
       - "tests/**"
       - ".github/workflows/ci.yml"
+      # Tests READ these: README links into docs/ and examples/ must resolve, and AGENTS.md,
+      # CLAUDE.md and CHANGELOG.md are checked by test_documented_exceptions,
+      # test_not_found_taxonomy and test_logging_neighbourliness. Until 2026-11-30 a docs-only
+      # PR skipped CI, so those guards never ran on the PRs they exist for.
+      - "**/*.md"
+      - "docs/**"
+      - "examples/**"
   push:
     branches:
       - main
@@ -22,6 +29,13 @@ on:
       - "uv.lock"
       - "tests/**"
       - ".github/workflows/ci.yml"
+      # Tests READ these: README links into docs/ and examples/ must resolve, and AGENTS.md,
+      # CLAUDE.md and CHANGELOG.md are checked by test_documented_exceptions,
+      # test_not_found_taxonomy and test_logging_neighbourliness. Until 2026-11-30 a docs-only
+      # PR skipped CI, so those guards never ran on the PRs they exist for.
+      - "**/*.md"
+      - "docs/**"
+      - "examples/**"
 
 # Read-only token; nothing here writes to the repository. Stated explicitly so a change to
 # the repository default (Settings → Actions) cannot widen it.
