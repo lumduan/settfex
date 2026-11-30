@@ -100,7 +100,7 @@ jobs:
           # Pinned for reproducible builds — "latest" silently adopts whatever uv shipped
           # that day. Dependabot does not bump action *inputs*, so bump this by hand.
           # This is the release path: the uv that builds the published artifact.
-          version: "0.13.9"
+          version: "0.13.10"
           # No cache on the release path: a restored cache is input to the published artifact
           # (zizmor: cache-poisoning). A cold install costs seconds; a poisoned one, the release.
           enable-cache: false
@@ -130,7 +130,7 @@ jobs:
           # Pinned for reproducible builds — "latest" silently adopts whatever uv shipped
           # that day. Dependabot does not bump action *inputs*, so bump this by hand.
           # This is the release path: the uv that builds the published artifact.
-          version: "0.13.9"
+          version: "0.13.10"
           # No cache on the release path: a restored cache is input to the published artifact
           # (zizmor: cache-poisoning). A cold install costs seconds; a poisoned one, the release.
           enable-cache: false

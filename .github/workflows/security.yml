@@ -31,7 +31,7 @@ jobs:
         with:
           # Pinned for reproducible builds — "latest" silently adopts whatever uv shipped
           # that day. Dependabot does not bump action *inputs*, so bump this by hand.
-          version: "0.13.9"
+          version: "0.13.10"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
@@ -63,7 +63,7 @@ jobs:
         with:
           # Pinned for reproducible builds — "latest" silently adopts whatever uv shipped
           # that day. Dependabot does not bump action *inputs*, so bump this by hand.
-          version: "0.13.9"
+          version: "0.13.10"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
