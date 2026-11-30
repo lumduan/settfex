@@ -112,7 +112,9 @@ class DownloadedFile(BaseModel):
         """
         path = Path(dest)
         if path.is_dir() or str(dest).endswith(("/", "\\")):
-            path = path / self.filename
+            # Re-checked here, not only where the name is parsed: a caller can build a
+            # DownloadedFile (or load a dumped one) with any filename (1.0.1).
+            path = path / _safe_filename(self.filename)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(self.content)
         self.path = path
@@ -253,16 +255,41 @@ class DownloadResult(BaseModel):
         return f"<DownloadResult {' | '.join(parts)}>"
 
 
+# Control characters, and ``:`` (a Windows drive or stream separator), never reach a filename.
+_UNSAFE_FILENAME_CHARS = re.compile(r"[\x00-\x1f\x7f:]")
+_DEFAULT_FILENAME = "sec_download"
+
+
+def _safe_filename(name: str, fallback: str = _DEFAULT_FILENAME) -> str:
+    """One harmless path component from an untrusted name, or ``fallback`` (1.0.1).
+
+    A filename comes from the server (``Content-Disposition``) or from a URL, and either can be
+    hostile: ``../../.bashrc``, ``..%2F..%2Fx`` once decoded, or an absolute ``/home/u/.x``, which
+    ``Path(dest) / name`` would honour by discarding ``dest`` entirely. Only the last segment after
+    either separator survives, control characters and ``:`` become ``_``, and ``""``/``.``/``..``
+    give the fallback. Thai and other non-ASCII names pass unchanged.
+    """
+    base = re.split(r"[\\/]", name)[-1]
+    base = _UNSAFE_FILENAME_CHARS.sub("_", base).strip()
+    if base in ("", ".", ".."):
+        return fallback
+    return base
+
+
 def _filename_from_disposition(disposition: str, fallback: str) -> str:
-    """Extract a filename from a Content-Disposition header (handles both SEC variants)."""
+    """Extract a filename from a Content-Disposition header (handles both SEC variants).
+
+    The result is always a single path component (:func:`_safe_filename`): the header is the
+    server's word, and the server may be any host a caller passed as a URL.
+    """
     if disposition:
         match = re.search(r"filename\*?=(?:UTF-8'')?\"?([^\";]+)\"?", disposition, re.IGNORECASE)
         if match:
-            return unquote(match.group(1).strip().strip('"'))
+            return _safe_filename(unquote(match.group(1).strip().strip('"')), fallback)
         # IDISC returns the bare filename as the whole header value (no "filename=" key).
         bare = disposition.strip().strip('"')
         if bare and "=" not in bare:
-            return bare
+            return _safe_filename(bare, fallback)
     return fallback
 
 
@@ -274,10 +301,8 @@ def _fallback_filename(file_url: str, document: SecDocument | None) -> str:
     like one; the colon is what tells them apart, since a FILEID path never contains one.
     """
     if document and document.file_id and ":" not in document.file_id:
-        return document.file_id.rsplit("/", 1)[-1]
-    path = urlparse(file_url).path
-    base = path.rsplit("/", 1)[-1]
-    return base or "sec_download"
+        return _safe_filename(document.file_id)
+    return _safe_filename(urlparse(file_url).path)
 
 
 # SEC documents are large binaries (56-1/56-2 One Reports run 15-25 MB), so downloads default
@@ -730,7 +755,13 @@ class DocumentDownloadService:
     def _finish(dl: DownloadedFile, dest_dir: str | Path | None, keep: bool) -> DownloadedFile:
         """Save a batch item if asked, and drop its bytes unless they are wanted."""
         if dest_dir is not None:
-            dl.save(dest_dir)
+            # A batch's dest_dir is always a directory. save() reads a path that does not exist
+            # yet as a FILE path, so until 1.0.1 a batch into a new directory wrote every item
+            # to one file named after it, each overwriting the last, and still reported
+            # is_complete.
+            directory = Path(dest_dir)
+            directory.mkdir(parents=True, exist_ok=True)
+            dl.save(directory)
         if not keep:
             dl.content = b""  # bytes are on disk (or unwanted); free the memory
         return dl

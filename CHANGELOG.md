@@ -79,6 +79,42 @@ use and compare the fields you read. That is how the verification above was done
 
 ## [Unreleased]
 
+### Security
+
+- **SEC downloads could write outside `dest_dir` (path traversal, CWE-22).** Affects every
+  release with the SEC download service, up to and including 1.0.0. Fixed by
+  `_safe_filename` in `sec/download.py`.
+  - **The flaw:** the saved filename came verbatim from the server's `Content-Disposition`
+    (URL-decoded), and `save()` joined it onto the destination directory.
+  - **What escaped:** each of these wrote outside the chosen directory:
+    - `../x` and the encoded `..%2Fx`;
+    - IDISC's bare-header form;
+    - an absolute path. `Path(dest) / "/abs"` discards `dest` altogether.
+  - **Who could exploit it:** whoever controls the server's answer. `download()` accepts any
+    absolute URL, so a URL handed to an agent was enough.
+  - **Now:** every filename is reduced to one path component before it touches the filesystem:
+    - the last segment after `/` or `\` survives;
+    - control characters and `:` become `_`;
+    - `""`, `.` and `..` give a fallback name.
+
+    `DownloadedFile.save()` re-applies the same rule, for models built or loaded by hand. Thai
+    and other non-ASCII filenames are unchanged.
+  - **How it was found:** on a loopback server against 1.0.0, 2026-11-30.
+  - **Tests:** 13 regression tests fail on 1.0.0 and pass now.
+
+### Fixed
+
+- **`download_all(dest_dir=...)` into a directory that did not exist yet lost every file but
+  the last.**
+  - **The cause:** `save()` reads a path that does not exist (and has no trailing slash) as a
+    FILE path.
+  - **The effect:** the whole batch was written to one file named after the directory, each
+    item overwriting the previous one. `is_complete` was still `True`.
+  - **Now:** a batch's `dest_dir` is created as a directory first. This also covers
+    `SecCompany.download_all` and `download_sec_documents`.
+  - **Not changed:** single-file `download_sec_document(dest_dir=...)` /
+    `SecCompany.download(dest_dir=...)` keep `save()`'s file-or-directory rule.
+
 ### Added
 
 - **Python 3.14 and 3.15 are supported and tested.** Both are now in the CI matrix and in the

@@ -67,6 +67,27 @@ class TestFilenameFromDisposition:
     def test_fallback_when_absent(self) -> None:
         assert _filename_from_disposition("", "fallback.zip") == "fallback.zip"
 
+    def test_a_thai_filename_survives(self) -> None:
+        header = "attachment; filename*=UTF-8''%E0%B8%87%E0%B8%9A%E0%B8%81%E0%B8%B2%E0%B8%A3.pdf"
+        assert _filename_from_disposition(header, "fb") == "งบการ.pdf"
+
+    @pytest.mark.parametrize(
+        ("header", "expected"),
+        [
+            ('attachment; filename="../../.bashrc"', ".bashrc"),
+            ("attachment; filename*=UTF-8''..%2F..%2Fx.zip", "x.zip"),
+            ('attachment; filename="/home/u/.ssh/authorized_keys"', "authorized_keys"),
+            ('attachment; filename="..\\..\\win.zip"', "win.zip"),
+            ('attachment; filename="C:evil.zip"', "C_evil.zip"),
+            ("../bare.zip", "bare.zip"),
+            ('attachment; filename=".."', "fb.zip"),
+            ('attachment; filename="a\x00b.zip"', "a_b.zip"),
+        ],
+    )
+    def test_a_hostile_filename_is_one_harmless_component(self, header: str, expected: str) -> None:
+        """1.0.1: the header is the server's word, and the URL can point at any host."""
+        assert _filename_from_disposition(header, "fb.zip") == expected
+
 
 class TestDownloadedFileSave:
     def test_save_to_directory(self, tmp_path: Path) -> None:
@@ -74,6 +95,15 @@ class TestDownloadedFileSave:
         out = f.save(tmp_path)
         assert out == tmp_path / "a.zip"
         assert out.read_bytes() == b"xyz"
+
+    @pytest.mark.parametrize("name", ["../escaped.zip", "/tmp/escaped.zip", "..\\escaped.zip"])
+    def test_save_never_leaves_the_directory(self, tmp_path: Path, name: str) -> None:
+        """A hand-built (or reloaded) model can carry any filename; save() re-checks it."""
+        dest = tmp_path / "dest"
+        dest.mkdir()
+        out = DownloadedFile(filename=name, content=b"x", size=1, file_url="u").save(dest)
+        assert out.parent == dest and out.name == "escaped.zip"
+        assert sorted(p.name for p in tmp_path.rglob("*") if p.is_file()) == ["escaped.zip"]
 
     def test_save_to_explicit_path(self, tmp_path: Path) -> None:
         f = DownloadedFile(filename="a.zip", content=b"xyz", size=3, file_url="u")
@@ -181,6 +211,64 @@ class TestDownloadAll:
             patch.stopall()
         assert len(got) == 1  # bad one skipped
         assert (tmp_path / "ok.zip").exists()
+
+    @pytest.mark.asyncio
+    async def test_a_new_dest_dir_is_created_not_overwritten(self, tmp_path: Path) -> None:
+        """1.0.1: a dest_dir that did not exist used to become ONE file holding the last item."""
+        names = ("a.zip", "b.zip", "c.zip")
+
+        async def router(
+            url, headers=None, *, method="GET", json_body=None, data=None, decode_text=True
+        ):
+            name = url.rsplit("/", 1)[-1]
+            return _dl_resp(name.encode(), "application/zip", name)
+
+        dest = tmp_path / "new" / "dir"
+        _patch_download(router)
+        try:
+            got = await DocumentDownloadService(set_fallback=False).download_all(
+                [
+                    f"https://market.sec.or.th/public/idisc/Download?FILEID=dat/news/{n}"
+                    for n in names
+                ],
+                dest_dir=dest,
+            )
+        finally:
+            patch.stopall()
+        assert dest.is_dir() and got.is_complete
+        assert {f.path for f in got} == {dest / n for n in names}
+        assert [(dest / n).read_bytes() for n in names] == [n.encode() for n in names]
+
+    @pytest.mark.asyncio
+    async def test_a_hostile_server_cannot_write_outside_dest_dir(self, tmp_path: Path) -> None:
+        """1.0.1 (CWE-22): until then these four answers wrote outside ``dest_dir``.
+
+        Proved on a loopback server against 1.0.0 on 2026-11-30: a relative ``../``, an
+        encoded ``..%2F``, an absolute path and IDISC's bare-header form all escaped.
+        """
+        answers = {
+            "rel": 'attachment; filename="../escaped_rel.zip"',
+            "enc": "attachment; filename*=UTF-8''..%2F..%2Fescaped_enc.zip",
+            "abs": f'attachment; filename="{tmp_path / "escaped_abs.zip"}"',
+            "bare": "../escaped_bare.zip",
+        }
+
+        async def router(
+            url, headers=None, *, method="GET", json_body=None, data=None, decode_text=True
+        ):
+            return _dl_resp(ZIP_BYTES, "application/zip", answers[url.rsplit("/", 1)[-1]])
+
+        dest = tmp_path / "dest"
+        _patch_download(router)
+        try:
+            got = await DocumentDownloadService(set_fallback=False).download_all(
+                [f"https://attacker.example/{key}" for key in answers], dest_dir=dest
+            )
+        finally:
+            patch.stopall()
+        assert got.is_complete and len(got) == 4
+        written = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*.zip"))
+        assert written == [f"dest/escaped_{k}.zip" for k in ("abs", "bare", "enc", "rel")]
 
     @pytest.mark.asyncio
     async def test_continue_on_error_false_propagates(self) -> None:
