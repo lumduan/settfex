@@ -93,6 +93,27 @@ use and compare the fields you read. That is how the verification above was done
 
 These change no runtime code and no dependency floor.
 
+- **Full lock refresh: every package in `uv.lock` is now at its latest release.** That is 86
+  packages, one commit each.
+  - **Why:** until now Dependabot only ever bumped direct dependencies, so 89 transitive entries
+    had drifted behind what a fresh `pip install` gives users. CI was testing an older
+    environment than the one users run.
+  - **Method:** each commit's lock diff was checked against that package's own dependency
+    closure, and each commit passed the full gates.
+  - **Bumps that reach users:** `certifi` 2026.10.23 → 2026.11.20 (the CA bundle curl_cffi
+    trusts), `pycparser` 2.23 → 3.12, `annotated-types` 0.7.0 → 0.8.0 and `typing-inspection`
+    0.4.4 → 0.4.5.
+  - **Bumps in the extras:** under the `dataframe` extra, pandas 3.1.2, numpy 2.5.5 and
+    `python-dateutil` 2.9.0.post0 → 4.0.0. dateutil's time-zone rewrite and stricter `isoparse`
+    already reach anyone installing pandas today; now CI tests them. `tzdata` moves 2025.2 →
+    2026.6.
+  - **Verified:**
+    - the full suite on 3.11-3.15;
+    - pip-audit over every extra;
+    - the `examples` extra imports;
+    - a budgeted live probe with an empty cookie cache: 7/7 SET, TFEX and Bank of Thailand
+      probes passed, so the new CA bundle accepted cold TLS handshakes.
+
 - **CI now runs for documentation-only changes too.**
   - **The gap:** the test workflow triggered only on `.py`, `pyproject.toml`, `uv.lock` and
     `tests/**`. Yet tests read README.md (its links into `docs/` and `examples/` must resolve),
