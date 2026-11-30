@@ -79,6 +79,16 @@ use and compare the fields you read. That is how the verification above was done
 
 ## [Unreleased]
 
+### Added
+
+- **Python 3.14 and 3.15 are supported and tested.** Both are now in the CI matrix and in the
+  package classifiers.
+  - Nothing in settfex needed to change: on 3.14.10 and 3.15.2 every unit test passes.
+  - Every compiled runtime dependency (pydantic-core, curl_cffi, cffi) already ships cp314 and
+    cp315 wheels.
+  - The one fix was in the test harness: the API-surface golden now renders `Optional[X]` the
+    way 3.14+ prints it, as `X | None`, on every version.
+
 ### Internal
 
 These change no runtime code and no dependency floor.
