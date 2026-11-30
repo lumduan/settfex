@@ -467,9 +467,11 @@ dependency refresh; the enforcement tests it references live in `tests/`.)
 - **Golden files are gates, not fixtures:** never regenerate `tests/golden/**` to make a
   dependency bump pass — a diff there IS the finding. Regenerate only for an intended, reviewed
   surface/behavior change (`--regen` entry points in the two test modules).
-- **Hand-pinned, Dependabot-invisible spots:** the setup-uv `version:` input (all workflows) and
+- **Hand-pinned, Dependabot-invisible spots:** the setup-uv `version:` input (all workflows),
   ruff (server-side-ignored; bump lock + `.pre-commit-config.yaml` rev in lockstep, keep
-  `extend-exclude = ["*.md"]`). The monthly drift report watches all three: it compares the uv
+  `extend-exclude = ["*.md"]`), and **the build backend, `hatchling==X` in `[build-system]`**
+  (pinned 2026-11-30 at 1.33.0, the version that built 1.0.0; when bumping it, build and compare
+  the wheel's file list with the last release). The monthly drift report watches all of them: it compares the uv
   pin against the latest uv release, reports ruff staleness in the outdated table, and checks
   that the lock and the pre-commit rev still agree. (Until 2026-09-19 it only *said* it watched
   the uv pin — it printed the pin as a hardcoded literal and compared it to nothing, which is
@@ -560,6 +562,27 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
   - **The L1 golden must be version-stable.** `_fmt_ann` maps `pathlib._local.` to `pathlib.`
     (3.13 moved `Path`). Type aliases are recorded on every version, because their `__module__`
     differs by version. A golden regenerated on one version must pass on all three.
+- **The workflows are hardened (2026-11-30); keep them that way.** zizmor (`uvx zizmor --offline .github/workflows/`) went from 62 findings to 1 informational.
+  - **Pins:** every `uses:` is a commit SHA with a `# vX.Y.Z` comment. Dependabot moves the two
+    together, and a tag can no longer be re-pointed under us.
+  - **Credentials:** checkout runs with `persist-credentials: false`. No step pushes with git;
+    `gh` gets `GH_TOKEN` explicitly.
+  - **Permissions:** `ci.yml`, `pre-commit.yml` and `security.yml` state `contents: read`.
+  - **`release.yml` is least privilege:**
+    - the workflow token is read-only;
+    - only `publish-pypi` gets `id-token: write`, and only `github-release` gets
+      `contents: write`;
+    - the `ci` job, which runs the whole dev dependency tree, holds neither;
+    - the release jobs restore no setup-uv cache (cache poisoning);
+    - tag-derived values reach shell through `env:`, never `${{ }}` inside `run:`.
+  - **Left on purpose:** zizmor's `superfluous-actions` note. `softprops/action-gh-release` is
+    SHA-pinned rather than replaced by `gh release`, because a rewrite of the release step can
+    only be tested by a real release.
+  - **Also fixed:** `publish-pypi` listed only `needs: build`, so its environment URL read an
+    undefined `needs.validate`; actionlint found it.
+  - **Run both linters after any workflow edit.** For actionlint
+    (`uvx --from actionlint-py actionlint`), the `thailand` runner label is a known custom-label
+    note.
 - **Ruff is UNFROZEN (since 2026-08-31, at 0.16.5; the live pin is `uv.lock` + `.pre-commit-config.yaml`, not this sentence) — Markdown is permanently excluded via `extend-exclude = ["*.md"]`:** ruff 0.16+ formats Python code blocks inside Markdown by default, which would collapse the intentionally column-aligned inline comments in ~40 doc files (`CLAUDE.md`, `README.md`, `AGENTS.md`, `docs/`) — the reason ruff was frozen at 0.13.2 from 2026-08-25 to 2026-08-31 (Dependabot bumps rejected 3×: #61 → #78 → #88). The freeze's deferred question was settled by the `extend-exclude = ["*.md"]` line under `[tool.ruff]`: it preserves pre-0.16 behavior byte-identically (0.13.2 never touched `.md`), so **do not remove it** when tidying config. A ruff bump is a **2-place change**: the dev-group lock (`uv lock -P ruff==X`) and the `rev:` in `.pre-commit-config.yaml` — keep them in lockstep. Note Dependabot STILL never proposes ruff bumps (the `@dependabot ignore` from PR #88 lives in Dependabot's server-side state and was deliberately left in place); the monthly dependency-drift workflow reports ruff staleness instead, and bumps are applied by hand. That report also checks the two places agree, because a half-applied 2-place change fails nothing on its own.
 - **Classify asset types by `securityType` CODE, never by `securityTypeName`:** the API's own display name for code `Q` carries a typo ("Prefered Foreign Stocks"), and names are localizable. `AssetType.from_security_type()` maps codes case-insensitively and returns `UNKNOWN` for anything new (never raises). There is deliberately no `AssetType.BOND` — bonds appear nowhere in SET's stock APIs (no `/api/set/bond/list`, none in the stock list; live-probed 2026-08-03).
 - **An unknown TFEX series is `SeriesNotFoundError` (0.27.0), not `SymbolNotFoundError` — key on the class hierarchy, not the name:** both per-series endpoints (trading-statistics, underlying-price) answer an unknown series with HTTP 404 (live 2026-11-03, `ZZZZ99`); `AsyncDataFetcher.fetch_json` raises the generic `HTTPStatusError` for every non-2xx, and `services/tfex/_series.fetch_series_json` converts **only the 404** into `SeriesNotFoundError(HTTPStatusError, NotFoundError)`. It must stay a STRICT SUBCLASS of `HTTPStatusError` — that is what makes it additive (every 0.26.x `except HTTPStatusError` still catches it). The series LIST endpoint takes no symbol and keeps the plain `HTTPStatusError` (a 404 there is a wrong route). ⚠️ settfex's `HTTPStatusError` shares its NAME with httpx's — a consumer's `except httpx.HTTPStatusError` never fired (a downstream 503-instead-of-404 bug); tell callers to import from `settfex.exceptions`.

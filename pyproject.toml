@@ -54,7 +54,7 @@ Repository = "https://github.com/lumduan/settfex"
 Issues = "https://github.com/lumduan/settfex/issues"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
