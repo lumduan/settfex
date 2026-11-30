@@ -49,6 +49,50 @@ _CONTRACT_CONFIG_KEYS = (
 )
 
 
+def _split_top_level(text: str) -> list[str]:
+    """Split on the commas that are not inside brackets: ``"A, dict[B, C]"`` -> 2 parts."""
+    parts, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch in "[(":
+            depth += 1
+        elif ch in "])":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(text[start:i].strip())
+            start = i + 1
+    parts.append(text[start:].strip())
+    return parts
+
+
+def _pep604(s: str) -> str:
+    """Rewrite ``Optional[X]`` / ``Union[A, B]`` as ``X | None`` / ``A | B``, nested forms too.
+
+    Python 3.14 prints ``Optional[X]`` as ``X | None``; 3.11-3.13 keep ``Optional[...]``. The
+    golden must read the same on every supported version, so both are brought to the 3.14 form.
+    """
+    i = 0
+    while True:
+        hits = [(s.find(w, i), w) for w in ("Optional[", "Union[")]
+        hits = [
+            (pos, w)
+            for pos, w in hits
+            if pos >= 0 and (pos == 0 or not (s[pos - 1].isalnum() or s[pos - 1] in "._"))
+        ]
+        if not hits:
+            return s
+        pos, word = min(hits)
+        open_at = pos + len(word) - 1
+        depth, close_at = 0, open_at
+        for close_at in range(open_at, len(s)):
+            depth += {"[": 1, "]": -1}.get(s[close_at], 0)
+            if depth == 0:
+                break
+        args = [_pep604(a) for a in _split_top_level(s[open_at + 1 : close_at])]
+        joined = " | ".join(args + (["None"] if word == "Optional[" else []))
+        s = s[:pos] + joined + s[close_at + 1 :]
+        i = pos
+
+
 def _fmt_ann(ann: Any) -> str | None:
     """Normalize an annotation to a cross-version-stable string."""
     if ann is inspect.Parameter.empty or ann is inspect.Signature.empty:
@@ -57,7 +101,7 @@ def _fmt_ann(ann: Any) -> str | None:
     s = s.replace("typing.", "").replace("collections.abc.", "").replace("NoneType", "None")
     # 3.13 moved Path into the private ``pathlib._local``; 3.11/3.12 report ``pathlib.Path``.
     s = s.replace("pathlib._local.", "pathlib.")
-    return " ".join(s.split())
+    return _pep604(" ".join(s.split()))
 
 
 def _fmt_default(value: Any) -> str:

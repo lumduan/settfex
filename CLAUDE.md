@@ -561,7 +561,9 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
     mypy, which targets `python_version = "3.11"` from config.
   - **The L1 golden must be version-stable.** `_fmt_ann` maps `pathlib._local.` to `pathlib.`
     (3.13 moved `Path`). Type aliases are recorded on every version, because their `__module__`
-    differs by version. A golden regenerated on one version must pass on all three.
+    differs by version. `_pep604` rewrites `Optional[X]`/`Union[A, B]` (3.11-3.13) as
+    `X | None`/`A | B`, which is how 3.14+ print them. A golden regenerated on one version must
+    pass on every version in the matrix: 3.11-3.15 since 2026-11-30.
 - **The workflows are hardened (2026-11-30); keep them that way.** zizmor (`uvx zizmor --offline .github/workflows/`) went from 62 findings to 1 informational.
   - **Pins:** every `uses:` is a commit SHA with a `# vX.Y.Z` comment. Dependabot moves the two
     together, and a tag can no longer be re-pointed under us.
