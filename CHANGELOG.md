@@ -93,6 +93,18 @@ use and compare the fields you read. That is how the verification above was done
 
 These change no runtime code and no dependency floor.
 
+- **The CI uv pin 0.13.9 → 0.13.10**, in all nine `version:` inputs.
+  - **Why:** 0.13.9 was inside uv's own advisory **GHSA-vjvj-3m3f-fgmm** (low, ZIP payload
+    obfuscation), published 2026-11-24, the day 0.13.9 was pinned.
+  - **Checked:** every CI uv command was replayed under 0.13.10 first:
+    - `lock --check` (lock unchanged), both frozen syncs, ruff and mypy;
+    - pytest: 1698 passed, 92.71%;
+    - build with the `py.typed` check, bandit (6, unchanged) and pip-audit (clean).
+  - **Now watched:** pip-audit never inspects the uv binary, so the monthly drift report now
+    lists any published uv advisory whose range covers the pin. Tested against 0.13.9 (flags
+    the low one), 0.13.10 (clean) and 0.12.17 (flags the high GHSA-hq85-5cpj-mr62 too, which
+    the 11-24 bump had closed).
+
 - **Workflow hardening.** Every GitHub Action is pinned to a commit SHA with its version as a
   comment, and checkouts no longer keep the token on disk.
   - **`release.yml` runs with least privilege:**
