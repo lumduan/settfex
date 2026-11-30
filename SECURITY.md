@@ -4,9 +4,11 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 0.x     | :white_check_mark: |
+| 1.x     | :white_check_mark: |
+| < 1.0   | :x:                |
 
-settfex is pre-1.0; security fixes target the latest released `0.x` version.
+Security fixes land in the latest 1.x release. There are no backports to the 0.x maintenance lines:
+upgrade to the latest release.
 
 ## Reporting a vulnerability
 
@@ -26,24 +28,40 @@ Please include:
 - Any suggested mitigations
 
 You will receive an acknowledgment within 48 hours and a status update within
-7 days. Once resolved, we will coordinate disclosure timing with you.
+7 days. Once resolved, we will coordinate disclosure timing with you, and publish a GitHub
+Security Advisory (with a CVE where warranted), so that Dependabot alerts downstream users.
 
 ## Security tooling
 
-This project runs automated scans (see `.github/workflows/security.yml`):
+The project runs several automated checks:
 
-- **Bandit** — static analysis for common Python security issues.
-- **pip-audit** — checks dependencies for known CVEs.
+- **Bandit**: static analysis for common Python security issues (`.github/workflows/security.yml`).
+- **pip-audit**: known CVEs in the locked dependencies, including every extra (same workflow).
+- **Dependabot**: security alerts and updates, and weekly version updates for dependencies and
+  GitHub Actions.
+- **Secret scanning with push protection.**
+- **Hardened workflows**:
+  - every GitHub Action is pinned to a commit SHA;
+  - the release workflow grants the PyPI OIDC token and repository write access only to the one
+    job that needs each;
+  - PyPI publishing uses Trusted Publishing, so no token is stored, and every release carries
+    PyPI provenance.
+- **A monthly drift report** (`.github/workflows/dependency-drift.yml`): it checks the CI uv pin
+  against uv's own security advisories, which pip-audit cannot see.
 
-To run locally:
+To run the local checks:
 
 ```bash
 uv run bandit -c pyproject.toml -r settfex
 uv run pip-audit
+uvx zizmor --offline .github/workflows/
 ```
 
 ## Scope note
 
-settfex fetches public market data from SET/TFEX endpoints. It is **not**
-officially affiliated with SET or TFEX. Never commit credentials or API tokens;
-handle any sensitive configuration via environment variables.
+settfex fetches public market data from SET/TFEX, SEC (market.sec.or.th) and the Bank of
+Thailand API. It is **not** officially affiliated with any of them.
+
+- **Never commit credentials or API tokens.** Bank of Thailand tokens belong in environment
+  variables or a gitignored `.env`; settfex sends them only in the `Authorization` header and
+  never logs them.
