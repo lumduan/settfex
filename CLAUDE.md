@@ -67,7 +67,7 @@ uv run mypy .        # type-check (strict mode)
 3. **Utilities**: Reusable helpers in `utils/` for cross-cutting concerns
 4. **Type Safety**: Full type hints and Pydantic validation throughout
 5. **Modern Python**: Python 3.11+ with async/await patterns
-6. **Testing**: Comprehensive pytest coverage (**85% CI floor**, currently 86.87%)
+6. **Testing**: Comprehensive pytest coverage (**85% CI floor**; the live number is the `Total coverage` line of any CI test job)
 7. **Documentation**: Maintained docs for all public APIs
 
 ## Development Guidelines
@@ -85,7 +85,7 @@ uv run mypy .        # type-check (strict mode)
 ### Testing
 - Write tests for all new features; mock external API calls
 - Use pytest fixtures in `conftest.py` for shared setup
-- Maintain coverage at or above the **85%** CI floor (`--cov-fail-under=85` in `pyproject.toml`); currently 86.87%. `--cov-branch` is in the pytest defaults so a local `uv run pytest` reports the same number CI does
+- Maintain coverage at or above the **85%** CI floor (`--cov-fail-under=85` in `pyproject.toml`). The live number is in CI's coverage report, not here: this sentence said 86.87% while the suite measured 92.71% (2026-11-30). `--cov-branch` is in the pytest defaults so a local `uv run pytest` reports the same number CI does
 
 ### Live probes — politeness budget (these are other people's servers)
 

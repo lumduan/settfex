@@ -93,6 +93,12 @@ use and compare the fields you read. That is how the verification above was done
 
 These change no runtime code and no dependency floor.
 
+- **CI now runs for documentation-only changes too.**
+  - **The gap:** the test workflow triggered only on `.py`, `pyproject.toml`, `uv.lock` and
+    `tests/**`. Yet tests read README.md (its links into `docs/` and `examples/` must resolve),
+    AGENTS.md, CLAUDE.md and CHANGELOG.md, so a docs-only PR never ran the guards written for it.
+  - **Now:** `**/*.md`, `docs/**` and `examples/**` trigger CI.
+
 - **The CI uv pin 0.13.9 → 0.13.10**, in all nine `version:` inputs.
   - **Why:** 0.13.9 was inside uv's own advisory **GHSA-vjvj-3m3f-fgmm** (low, ZIP payload
     obfuscation), published 2026-11-24, the day 0.13.9 was pinned.
