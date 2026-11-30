@@ -83,6 +83,23 @@ use and compare the fields you read. That is how the verification above was done
 
 These change no runtime code and no dependency floor.
 
+- **Workflow hardening.** Every GitHub Action is pinned to a commit SHA with its version as a
+  comment, and checkouts no longer keep the token on disk.
+  - **`release.yml` runs with least privilege:**
+    - only the PyPI publish job can mint the OIDC token, and only the GitHub Release job can
+      write to the repository;
+    - the release jobs no longer restore a build cache;
+    - tag-derived values reach shell through the environment.
+  - **Explicit read-only tokens:** `ci.yml`, `pre-commit.yml` and `security.yml` now state
+    `contents: read`.
+  - **Result:** zizmor went from 62 findings (32 high) to 1 informational.
+  - **actionlint found a long-standing bug:** the PyPI environment URL was always empty
+    (`needs.validate` was not listed).
+- **The build backend is pinned**: `hatchling==1.33.0`, the version that built 1.0.0. A local
+  build gives the same 77 files.
+  - The monthly drift report now flags the pin when it falls behind.
+  - The report's standing note that it was "unconstrained" is corrected.
+
 - **Lock refresh (PR #202, supersedes Dependabot #187, #188, #189 and #201):**
   - **Bumps** (one commit per package; each lock diff moved only that package and its closure):
     - loguru 0.7.3 → 0.8.0;
