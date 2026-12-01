@@ -58,7 +58,19 @@ uv sync              # install dependencies (includes the dev group)
 uv run pytest        # run the test suite
 uv run ruff check .  # lint
 uv run mypy .        # type-check (strict mode)
+uv run pre-commit install                                # commit hooks + the pre-push CI gate
+uv run pre-commit run ci-local --hook-stage pre-push     # the CI gate by hand (~1 min)
 ```
+
+**CI must pass before merge, and runs locally first (since 2026-12-01).**
+- **Required on `main`:** the ruleset "Protect Main Branch" requires `Lint & Type`,
+  `Test (py3.11)` through `Test (py3.15)` and `pre-commit (all files)`.
+- **The names are the contract.** Rename a job or change the Python matrix, and the ruleset must
+  change in the same PR. Otherwise every PR waits for a check that no longer exists.
+- **That is why `ci.yml` has no path filter:** a filtered workflow that never starts leaves its
+  required checks pending forever.
+- **The pre-push hook (`ci-local`)** runs CI's command list on the development interpreter
+  before every push, so a red run is caught locally.
 
 ## Architecture Principles
 

@@ -14,8 +14,15 @@ SET (Stock Exchange of Thailand) and TFEX (Thailand Futures Exchange) data.
 git clone https://github.com/lumduan/settfex.git
 cd settfex
 uv sync --group dev
-uv run pre-commit install   # run the quality gate automatically on every commit
+uv run pre-commit install   # quality hooks on every commit + the CI gate before every push
 ```
+
+`git push` runs CI's own checks first: lock check, ruff, format, mypy, and the test suite with
+the coverage floor. That takes about a minute, and a failing push never reaches GitHub. The same
+jobs are **required status checks** on `main`, so a PR cannot merge until CI passes on all
+supported Pythons. Run the gate by hand with
+`uv run pre-commit run ci-local --hook-stage pre-push`. In an emergency `git push --no-verify`
+skips it, but the PR's required checks still apply.
 
 All Python work goes through `uv` — use `uv add <pkg>` / `uv add --group dev <pkg>`
 to manage dependencies (never `pip`/`poetry`/`conda`), and run code with
