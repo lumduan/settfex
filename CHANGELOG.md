@@ -79,11 +79,15 @@ use and compare the fields you read. That is how the verification above was done
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-01
+
 ### Security
 
-- **SEC downloads could write outside `dest_dir` (path traversal, CWE-22).** Affects every
-  release with the SEC download service, up to and including 1.0.0. Fixed by
-  `_safe_filename` in `sec/download.py`.
+- **SEC downloads could write outside `dest_dir` (path traversal, CWE-22,
+  [GHSA-5746-7xx4-rrhq](https://github.com/lumduan/settfex/security/advisories/GHSA-5746-7xx4-rrhq)).**
+  Affects 0.13.0 through 1.0.0, every release with the SEC download service. **Upgrade to
+  1.0.1.** The 0.15.x and 0.17.x maintenance lines get no backport. Fixed by `_safe_filename` in
+  `sec/download.py`.
   - **The flaw:** the saved filename came verbatim from the server's `Content-Disposition`
     (URL-decoded), and `save()` joined it onto the destination directory.
   - **What escaped:** each of these wrote outside the chosen directory:
@@ -115,9 +119,10 @@ use and compare the fields you read. That is how the verification above was done
   - **Not changed:** single-file `download_sec_document(dest_dir=...)` /
     `SecCompany.download(dest_dir=...)` keep `save()`'s file-or-directory rule.
 
-### Added
+### Changed
 
-- **Python 3.14 and 3.15 are supported and tested.** Both are now in the CI matrix and in the
+- **Python 3.14 and 3.15 are supported and tested.** This is listed under Changed, not
+  Added: it widens the declared support without adding any API, so this release is a patch. Both are now in the CI matrix and in the
   package classifiers.
   - Nothing in settfex needed to change: on 3.14.10 and 3.15.2 every unit test passes.
   - Every compiled runtime dependency (pydantic-core, curl_cffi, cffi) already ships cp314 and
