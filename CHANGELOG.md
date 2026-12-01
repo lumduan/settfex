@@ -93,6 +93,10 @@ use and compare the fields you read. That is how the verification above was done
 
 These change no runtime code and no dependency floor.
 
+- **The test-coverage floor rises from 85% to 90%** (`--cov-fail-under`). The suite measures
+  92.71% (92.63% on Python 3.14+). The floor exists to sit just below the level actually
+  reached, and 85% had drifted 7.7 points under it.
+
 - **The lock is resolved only for Python >= 3.11.5** (`[tool.uv] environments`).
   - **Why:** on 3.11.0-3.11.4 the lock forked, and soupsieve (examples extra only) fell back to
     2.10, inside three advisories (GHSA-mmhr-3c5m-f64f, GHSA-6655-6qjp-jx7x and
