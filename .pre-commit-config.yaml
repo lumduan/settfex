@@ -4,8 +4,9 @@
 #   Push gate:      uv run pre-commit run ci-local --hook-stage pre-push
 #   Update revs:    uv run pre-commit autoupdate
 default_install_hook_types: [pre-commit, pre-push]
-# Every hook below runs at commit time unless it says otherwise. CI's own
-# `pre-commit run --all-files` uses the same stage, so it never runs the pre-push gate.
+# Every hook below runs at commit time unless it says otherwise. Three upstream hooks declare
+# pre-push in their own manifest, so they carry an explicit `stages`. CI's own
+# `pre-commit run --all-files` uses the commit stage, so it never runs the pre-push gate.
 default_stages: [pre-commit]
 repos:
   # Ruff: lint (with autofix) + format — matches CI `ruff check` / `ruff format`.
@@ -28,13 +29,19 @@ repos:
       # a file's trailing bytes, which would break both the byte-exactness and those hashes. The
       # live pages genuinely end without a newline; that is data, not untidiness. The Form 59
       # detail fixtures (r59/*.json) are verbatim API bodies on the same terms.
+      # `stages` is explicit on the three hooks whose own manifest also declares pre-push:
+      # `default_stages` applies only to hooks that declare nothing, and a fixer that rewrites a
+      # file during `git push` would fail the push. They run at commit time like the rest.
       - id: trailing-whitespace
         exclude: ^tests/services/sec/fixtures_sec/.*\.(html|json)$
+        stages: [pre-commit]
       - id: end-of-file-fixer
         exclude: ^tests/services/sec/fixtures_sec/.*\.(html|json)$
+        stages: [pre-commit]
       - id: check-yaml
       - id: check-toml
       - id: check-added-large-files
+        stages: [pre-commit]
       - id: check-merge-conflict
       - id: detect-private-key
 
