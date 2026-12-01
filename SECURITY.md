@@ -40,6 +40,11 @@ The project runs several automated checks:
 - **Dependabot**: security alerts and updates, and weekly version updates for dependencies and
   GitHub Actions.
 - **Secret scanning with push protection.**
+- **CodeQL code scanning** (Python and GitHub Actions) on every pull request, every push to
+  `main` and weekly.
+- **Required checks:** `main` accepts changes only through pull requests whose CI passes on
+  every supported Python. GitHub Actions must be pinned to commit SHAs (a repository setting),
+  and PyPI deployments are accepted only from `v*` release tags.
 - **Hardened workflows**:
   - every GitHub Action is pinned to a commit SHA;
   - the release workflow grants the PyPI OIDC token and repository write access only to the one

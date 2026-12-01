@@ -91,8 +91,10 @@ use and compare the fields you read. That is how the verification above was done
     coverage floor), about a minute on the development interpreter.
   - **Proved both ways:** it passes on a clean tree, and blocks a push with a deliberately
     failing test (exit code 1).
-- **The PyPI environment accepts deployments only from `v*` tags**, and **CodeQL default setup**
-  (Python and Actions) is on.
+- **Repository settings:**
+  - the PyPI environment accepts deployments only from `v*` tags;
+  - GitHub Actions must be pinned to full commit SHAs, so an unpinned `uses:` fails to start;
+  - CodeQL default setup (Python and Actions) is on. Its first analysis found 0 alerts.
 
 ## [1.0.1] - 2026-12-01
 
