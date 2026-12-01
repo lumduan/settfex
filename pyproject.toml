@@ -167,6 +167,12 @@ exclude_dirs = ["tests", ".venv", "scripts"]
 
 [tool.uv]
 default-groups = ["dev"]
+# Resolve the lock only for Python >= 3.11.5. On 3.11.0-3.11.4 the lock forked, and soupsieve
+# (examples extra, via jupyter/nbconvert/bs4) fell back to 2.10, inside GHSA-mmhr-3c5m-f64f,
+# GHSA-6655-6qjp-jx7x and GHSA-7g44-g9rc-x53w. Its fixed releases need Python >= 3.11.5.
+# This is LOCK-ONLY: `requires-python` (what pip sees) stays ">=3.11", and only a contributor on a
+# 3.11.0-3.11.4 interpreter loses `uv sync`.
+environments = ["python_full_version >= '3.11.5'"]
 
 [project.optional-dependencies]
 # Lightweight extra for the DataFrame convenience (EarningsCallResponse.to_dataframe()).

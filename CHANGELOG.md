@@ -93,6 +93,13 @@ use and compare the fields you read. That is how the verification above was done
 
 These change no runtime code and no dependency floor.
 
+- **The lock is resolved only for Python >= 3.11.5** (`[tool.uv] environments`).
+  - **Why:** on 3.11.0-3.11.4 the lock forked, and soupsieve (examples extra only) fell back to
+    2.10, inside three advisories (GHSA-mmhr-3c5m-f64f, GHSA-6655-6qjp-jx7x and
+    GHSA-7g44-g9rc-x53w). No fixed soupsieve supports those interpreters.
+  - **What changed:** the lock diff is that one removed entry. `requires-python` stays
+    `>=3.11`, so users are unaffected. A contributor on 3.11.0-3.11.4 can no longer `uv sync`.
+
 - **Full lock refresh: every package in `uv.lock` is now at its latest release.** That is 86
   packages, one commit each.
   - **Why:** until now Dependabot only ever bumped direct dependencies, so 89 transitive entries
