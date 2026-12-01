@@ -79,6 +79,21 @@ use and compare the fields you read. That is how the verification above was done
 
 ## [Unreleased]
 
+### Internal
+
+- **CI must pass before a merge, and runs locally first.**
+  - **Required checks:** `main`'s ruleset now requires `Lint & Type`, `Test (py3.11)` through
+    `Test (py3.15)` and `pre-commit (all files)`.
+  - **No path filter:** `ci.yml` dropped it, because a filtered workflow that never starts would
+    leave a required check pending forever.
+  - **Pre-push hook:** `uv run pre-commit install` now installs one too. Before every
+    `git push` it runs CI's command list (lock check, ruff, format, mypy, the suite with the
+    coverage floor), about a minute on the development interpreter.
+  - **Proved both ways:** it passes on a clean tree, and blocks a push with a deliberately
+    failing test (exit code 1).
+- **The PyPI environment accepts deployments only from `v*` tags**, and **CodeQL default setup**
+  (Python and Actions) is on.
+
 ## [1.0.1] - 2026-12-01
 
 ### Security

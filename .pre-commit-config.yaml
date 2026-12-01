@@ -1,7 +1,12 @@
 # Pre-commit hooks mirroring the CI quality gate.
-#   Install once:   uv run pre-commit install
+#   Install once:   uv run pre-commit install      (installs BOTH the pre-commit and pre-push hooks)
 #   Run manually:   uv run pre-commit run --all-files
+#   Push gate:      uv run pre-commit run ci-local --hook-stage pre-push
 #   Update revs:    uv run pre-commit autoupdate
+default_install_hook_types: [pre-commit, pre-push]
+# Every hook below runs at commit time unless it says otherwise. CI's own
+# `pre-commit run --all-files` uses the same stage, so it never runs the pre-push gate.
+default_stages: [pre-commit]
 repos:
   # Ruff: lint (with autofix) + format — matches CI `ruff check` / `ruff format`.
   # Keep this rev in lockstep with the ruff pin in uv.lock. Markdown stays excluded via
@@ -44,3 +49,21 @@ repos:
         types: [python]
         pass_filenames: false
         files: ^settfex/
+
+      # The CI gate, run locally before every `git push` (since 2026-12-01). It is ci.yml's
+      # command list on the development interpreter, so a red CI run is caught before it costs
+      # a round trip. CI still runs the 3.11-3.15 matrix and stays the authority: these jobs
+      # are required status checks on main. Emergency bypass: `git push --no-verify`. The
+      # required checks still apply to the PR.
+      - id: ci-local
+        name: CI gate (lock check, ruff, format, mypy, pytest + coverage floor)
+        entry: >-
+          bash -c 'uv lock --check
+          && uv run --frozen ruff check .
+          && uv run --frozen ruff format --check .
+          && uv run --frozen mypy settfex/
+          && uv run --frozen pytest -q -p no:cacheprovider'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
