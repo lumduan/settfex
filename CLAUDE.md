@@ -594,6 +594,11 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
     only be tested by a real release.
   - **Also fixed:** `publish-pypi` listed only `needs: build`, so its environment URL read an
     undefined `needs.validate`; actionlint found it.
+  - **Repository settings enforce part of this (2026-12-01):**
+    - Actions require full-length SHA pins, so an unpinned `uses:` now **fails to start**
+      instead of merely being flagged;
+    - the `pypi` environment deploys only from `v*` tags;
+    - CodeQL default setup (Python and Actions) runs on PRs, on pushes to main and weekly.
   - **Run both linters after any workflow edit.** For actionlint
     (`uvx --from actionlint-py actionlint`), the `thailand` runner label is a known custom-label
     note.
