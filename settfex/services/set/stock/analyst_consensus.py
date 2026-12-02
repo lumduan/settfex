@@ -738,7 +738,7 @@ class AnalystConsensusService:
     Cookies come from ``SessionManager(warmup_site="settrade")``, which ``AsyncDataFetcher``
     selects automatically from the www.settrade.com URL. One warmup per process serves every
     symbol (~2-3s cold, ~100ms from the disk cache). ``use_session`` is deliberately left ON -
-    unlike the TradingView and SEC services, this host REQUIRES cookies.
+    unlike the SEC services, this host REQUIRES cookies.
     """
 
     def __init__(self, config: FetcherConfig | None = None) -> None:

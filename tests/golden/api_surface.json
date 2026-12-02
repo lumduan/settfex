@@ -1,5 +1,13 @@
 {
-  "deprecations": [],
+  "deprecations": [
+    {
+      "changes_in": "3.0.0",
+      "id": "stock-latest-price-prefer-dr-indicative",
+      "replacement": "Drop the argument; the result is the same without it.",
+      "since": "2.0.0",
+      "what": "Stock.get_latest_price(prefer_dr_indicative=...) has no effect since 2.0.0: a DR's latest price is SET's own traded price, and the third-party indicative price it selected was removed."
+    }
+  ],
   "format_version": 2,
   "modules": {
     "settfex": {
@@ -21,7 +29,6 @@
         "get_news_detail",
         "get_holidays",
         "get_dr_profile",
-        "get_dr_indicative_price",
         "get_analyst_consensus",
         "get_analyst_consensus_dataframes",
         "get_consensus_overall",
@@ -52,7 +59,6 @@
         "CompanyProfile",
         "AssetType",
         "DrProfile",
-        "DrIndicativePrice",
         "IndexListResponse",
         "IndexInfo",
         "IndexCompositionResponse",
@@ -83,7 +89,6 @@
         "ConsensusOverallResponse",
         "DocumentCategory",
         "DownloadedFile",
-        "DrIndicativePrice",
         "DrProfile",
         "ExecutiveTrade",
         "ExecutiveTradeDetail",
@@ -119,7 +124,6 @@
         "get_bibor",
         "get_company_profile",
         "get_consensus_overall",
-        "get_dr_indicative_price",
         "get_dr_profile",
         "get_exchange_rates",
         "get_executive_trade_report",
@@ -8085,8 +8089,6 @@
         "SET_NEWS_SEARCH_ENDPOINT",
         "SET_HOLIDAY_ENDPOINT",
         "SET_DR_PROFILE_ENDPOINT",
-        "TRADINGVIEW_SCANNER_BASE_URL",
-        "TRADINGVIEW_SCAN_ENDPOINT",
         "SETTRADE_BASE_URL",
         "SETTRADE_ANALYST_CONSENSUS_ENDPOINT",
         "SETTRADE_CONSENSUS_OVERALL_ENDPOINT",
@@ -8161,11 +8163,6 @@
         "IndicativePriceExpression",
         "parse_indicative_price_expression",
         "get_dr_profile",
-        "DrIndicativePriceService",
-        "DrIndicativePrice",
-        "DrIndicativeQuotation",
-        "TradingViewQuote",
-        "get_dr_indicative_price",
         "AnalystConsensusService",
         "AnalystConsensus",
         "AnalystConsensusRow",
@@ -8339,14 +8336,6 @@
         "SET_TRADING_STAT_ENDPOINT": {
           "type": "str",
           "value": "/api/set/factsheet/{symbol}/trading-stat"
-        },
-        "TRADINGVIEW_SCANNER_BASE_URL": {
-          "type": "str",
-          "value": "https://scanner.tradingview.com"
-        },
-        "TRADINGVIEW_SCAN_ENDPOINT": {
-          "type": "str",
-          "value": "/global/scan"
         }
       },
       "exports": [
@@ -8369,9 +8358,6 @@
         "CorporateAction",
         "CorporateActionService",
         "Director",
-        "DrIndicativePrice",
-        "DrIndicativePriceService",
-        "DrIndicativeQuotation",
         "DrProfile",
         "DrProfileService",
         "EarningsCallDetail",
@@ -8456,11 +8442,8 @@
         "StockProfile",
         "StockProfileService",
         "StockSymbol",
-        "TRADINGVIEW_SCANNER_BASE_URL",
-        "TRADINGVIEW_SCAN_ENDPOINT",
         "TradingStat",
         "TradingStatService",
-        "TradingViewQuote",
         "fetch_transcripts",
         "fetch_youtube_transcript",
         "get_all_earnings_calls",
@@ -8473,7 +8456,6 @@
         "get_company_profile",
         "get_consensus_overall",
         "get_corporate_actions",
-        "get_dr_indicative_price",
         "get_dr_profile",
         "get_earnings_call_detail",
         "get_earnings_call_transcript",
@@ -8716,22 +8698,6 @@
         "SET_TRADING_STAT_ENDPOINT": {
           "type": "str",
           "value": "/api/set/factsheet/{symbol}/trading-stat"
-        },
-        "TRADINGVIEW_ORIGIN": {
-          "type": "str",
-          "value": "https://th.tradingview.com"
-        },
-        "TRADINGVIEW_REFERER": {
-          "type": "str",
-          "value": "https://th.tradingview.com/"
-        },
-        "TRADINGVIEW_SCANNER_BASE_URL": {
-          "type": "str",
-          "value": "https://scanner.tradingview.com"
-        },
-        "TRADINGVIEW_SCAN_ENDPOINT": {
-          "type": "str",
-          "value": "/global/scan"
         }
       },
       "exports": [
@@ -8771,11 +8737,7 @@
         "SET_STOCK_LIST_ENDPOINT",
         "SET_STOCK_PROFILE_ENDPOINT",
         "SET_STOCK_SHAREHOLDER_ENDPOINT",
-        "SET_TRADING_STAT_ENDPOINT",
-        "TRADINGVIEW_ORIGIN",
-        "TRADINGVIEW_REFERER",
-        "TRADINGVIEW_SCANNER_BASE_URL",
-        "TRADINGVIEW_SCAN_ENDPOINT"
+        "SET_TRADING_STAT_ENDPOINT"
       ],
       "functions": {}
     },
@@ -12478,11 +12440,6 @@
         "IndicativePriceExpression",
         "parse_indicative_price_expression",
         "get_dr_profile",
-        "DrIndicativePriceService",
-        "DrIndicativePrice",
-        "DrIndicativeQuotation",
-        "TradingViewQuote",
-        "get_dr_indicative_price",
         "CorporateActionService",
         "CorporateAction",
         "get_corporate_actions",
@@ -12531,9 +12488,6 @@
         "CorporateAction",
         "CorporateActionService",
         "Director",
-        "DrIndicativePrice",
-        "DrIndicativePriceService",
-        "DrIndicativeQuotation",
         "DrProfile",
         "DrProfileService",
         "FinancialService",
@@ -12561,7 +12515,6 @@
         "StockProfileService",
         "TradingStat",
         "TradingStatService",
-        "TradingViewQuote",
         "get_analyst_consensus",
         "get_analyst_consensus_dataframes",
         "get_balance_sheet",
@@ -12571,7 +12524,6 @@
         "get_company_profile",
         "get_consensus_overall",
         "get_corporate_actions",
-        "get_dr_indicative_price",
         "get_dr_profile",
         "get_highlight_data",
         "get_income_statement",
@@ -14187,333 +14139,6 @@
             }
           ],
           "returns": "list[settfex.services.set.stock.corporate_action.CorporateAction]"
-        }
-      }
-    },
-    "settfex.services.set.stock.dr_indicative_price": {
-      "all": null,
-      "classes": {
-        "DrIndicativePrice": {
-          "bases": [
-            "pydantic.main.BaseModel"
-          ],
-          "computed_fields": {},
-          "fields": {
-            "as_of": {
-              "alias": null,
-              "annotation": "datetime.datetime",
-              "required": true
-            },
-            "expression": {
-              "alias": null,
-              "annotation": "str",
-              "required": true
-            },
-            "indicative_price": {
-              "alias": null,
-              "annotation": "float",
-              "required": true
-            },
-            "legs": {
-              "alias": null,
-              "annotation": "list[settfex.services.set.stock.dr_indicative_price.TradingViewQuote]",
-              "required": true
-            },
-            "ratio": {
-              "alias": null,
-              "annotation": "float",
-              "required": true
-            },
-            "symbol": {
-              "alias": null,
-              "annotation": "str",
-              "required": true
-            },
-            "tradingview_url": {
-              "alias": null,
-              "annotation": "str | None",
-              "default": "None",
-              "required": false
-            }
-          },
-          "kind": "pydantic_model",
-          "methods": {
-            "to_quotation": {
-              "kind": "function",
-              "params": [],
-              "returns": "DrIndicativeQuotation"
-            }
-          },
-          "model_config": {
-            "populate_by_name": true
-          },
-          "mro": [
-            "settfex.services.set.stock.dr_indicative_price.DrIndicativePrice",
-            "pydantic.main.BaseModel",
-            "builtins.object"
-          ],
-          "properties": [
-            "fx",
-            "is_delayed",
-            "model_extra",
-            "model_fields_set",
-            "underlying"
-          ]
-        },
-        "DrIndicativePriceService": {
-          "bases": [
-            "builtins.object"
-          ],
-          "kind": "class",
-          "methods": {
-            "__init__": {
-              "kind": "function",
-              "params": [
-                {
-                  "annotation": "settfex.utils.data_fetcher.FetcherConfig | None",
-                  "default": "None",
-                  "name": "config",
-                  "param_kind": "POSITIONAL_OR_KEYWORD"
-                }
-              ],
-              "returns": "None"
-            },
-            "fetch_indicative_price": {
-              "kind": "coroutine",
-              "params": [
-                {
-                  "annotation": "str",
-                  "name": "symbol",
-                  "param_kind": "POSITIONAL_OR_KEYWORD"
-                },
-                {
-                  "annotation": "settfex.services.set.stock.profile_dr.DrProfile | None",
-                  "default": "None",
-                  "name": "profile",
-                  "param_kind": "KEYWORD_ONLY"
-                }
-              ],
-              "returns": "settfex.services.set.stock.dr_indicative_price.DrIndicativePrice"
-            },
-            "fetch_quotes": {
-              "kind": "coroutine",
-              "params": [
-                {
-                  "annotation": "Sequence[str]",
-                  "name": "tickers",
-                  "param_kind": "POSITIONAL_OR_KEYWORD"
-                }
-              ],
-              "returns": "dict[str, settfex.services.set.stock.dr_indicative_price.TradingViewQuote]"
-            },
-            "fetch_quotes_raw": {
-              "kind": "coroutine",
-              "params": [
-                {
-                  "annotation": "Sequence[str]",
-                  "name": "tickers",
-                  "param_kind": "POSITIONAL_OR_KEYWORD"
-                }
-              ],
-              "returns": "dict[str, Any]"
-            }
-          },
-          "mro": [
-            "settfex.services.set.stock.dr_indicative_price.DrIndicativePriceService",
-            "builtins.object"
-          ],
-          "properties": []
-        },
-        "DrIndicativeQuotation": {
-          "bases": [
-            "settfex.services.set.stock.chart_quotation.Quotation"
-          ],
-          "computed_fields": {},
-          "fields": {
-            "change": {
-              "alias": null,
-              "annotation": "float | None",
-              "required": true
-            },
-            "indicative": {
-              "alias": null,
-              "annotation": "settfex.services.set.stock.dr_indicative_price.DrIndicativePrice",
-              "required": true
-            },
-            "local_datetime": {
-              "alias": "localDatetime",
-              "annotation": "datetime.datetime",
-              "required": true
-            },
-            "percent_change": {
-              "alias": "percentChange",
-              "annotation": "float | None",
-              "required": true
-            },
-            "price": {
-              "alias": null,
-              "annotation": "float | None",
-              "required": true
-            },
-            "quote_datetime": {
-              "alias": "datetime",
-              "annotation": "datetime.datetime",
-              "required": true
-            },
-            "value": {
-              "alias": null,
-              "annotation": "float | None",
-              "required": true
-            },
-            "volume": {
-              "alias": null,
-              "annotation": "float | None",
-              "required": true
-            }
-          },
-          "kind": "pydantic_model",
-          "methods": {},
-          "model_config": {
-            "populate_by_name": true,
-            "str_strip_whitespace": true
-          },
-          "mro": [
-            "settfex.services.set.stock.dr_indicative_price.DrIndicativeQuotation",
-            "settfex.services.set.stock.chart_quotation.Quotation",
-            "pydantic.main.BaseModel",
-            "builtins.object"
-          ],
-          "properties": [
-            "model_extra",
-            "model_fields_set"
-          ]
-        },
-        "TradingViewQuote": {
-          "bases": [
-            "pydantic.main.BaseModel"
-          ],
-          "computed_fields": {},
-          "fields": {
-            "change": {
-              "alias": null,
-              "annotation": "float | None",
-              "default": "None",
-              "required": false
-            },
-            "close": {
-              "alias": null,
-              "annotation": "float | None",
-              "default": "None",
-              "required": false
-            },
-            "currency": {
-              "alias": null,
-              "annotation": "str | None",
-              "default": "None",
-              "required": false
-            },
-            "name": {
-              "alias": null,
-              "annotation": "str | None",
-              "default": "None",
-              "required": false
-            },
-            "ticker": {
-              "alias": null,
-              "annotation": "str",
-              "required": true
-            },
-            "update_mode": {
-              "alias": null,
-              "annotation": "str | None",
-              "default": "None",
-              "required": false
-            }
-          },
-          "kind": "pydantic_model",
-          "methods": {},
-          "model_config": {
-            "populate_by_name": true,
-            "str_strip_whitespace": true
-          },
-          "mro": [
-            "settfex.services.set.stock.dr_indicative_price.TradingViewQuote",
-            "pydantic.main.BaseModel",
-            "builtins.object"
-          ],
-          "properties": [
-            "model_extra",
-            "model_fields_set"
-          ]
-        }
-      },
-      "constants": {
-        "BANGKOK_TZ": {
-          "type": "ZoneInfo"
-        },
-        "TRADINGVIEW_ORIGIN": {
-          "type": "str",
-          "value": "https://th.tradingview.com"
-        },
-        "TRADINGVIEW_REFERER": {
-          "type": "str",
-          "value": "https://th.tradingview.com/"
-        },
-        "TRADINGVIEW_SCANNER_BASE_URL": {
-          "type": "str",
-          "value": "https://scanner.tradingview.com"
-        },
-        "TRADINGVIEW_SCAN_COLUMNS": {
-          "type": "tuple"
-        },
-        "TRADINGVIEW_SCAN_ENDPOINT": {
-          "type": "str",
-          "value": "/global/scan"
-        }
-      },
-      "exports": [
-        "Any",
-        "AsyncDataFetcher",
-        "BANGKOK_TZ",
-        "DrIndicativePrice",
-        "DrIndicativePriceService",
-        "DrIndicativeQuotation",
-        "DrProfile",
-        "DrProfileService",
-        "FetchError",
-        "FetcherConfig",
-        "InvalidSymbolError",
-        "Quotation",
-        "ResponseParseError",
-        "TRADINGVIEW_ORIGIN",
-        "TRADINGVIEW_REFERER",
-        "TRADINGVIEW_SCANNER_BASE_URL",
-        "TRADINGVIEW_SCAN_COLUMNS",
-        "TRADINGVIEW_SCAN_ENDPOINT",
-        "TradingViewQuote",
-        "decode_json",
-        "get_dr_indicative_price",
-        "normalize_symbol",
-        "raise_for_status",
-        "validate_or_raise"
-      ],
-      "functions": {
-        "get_dr_indicative_price": {
-          "kind": "coroutine",
-          "params": [
-            {
-              "annotation": "str",
-              "name": "symbol",
-              "param_kind": "POSITIONAL_OR_KEYWORD"
-            },
-            {
-              "annotation": "settfex.utils.data_fetcher.FetcherConfig | None",
-              "default": "None",
-              "name": "config",
-              "param_kind": "POSITIONAL_OR_KEYWORD"
-            }
-          ],
-          "returns": "settfex.services.set.stock.dr_indicative_price.DrIndicativePrice"
         }
       }
     },
@@ -17513,8 +17138,7 @@
             "asset_type",
             "indicative_expression",
             "model_extra",
-            "model_fields_set",
-            "tradingview_url"
+            "model_fields_set"
           ]
         },
         "DrProfileService": {
@@ -18384,11 +18008,6 @@
               ],
               "returns": "StockHighlightData"
             },
-            "get_indicative_price": {
-              "kind": "coroutine",
-              "params": [],
-              "returns": "DrIndicativePrice"
-            },
             "get_info": {
               "kind": "coroutine",
               "params": [],
@@ -18421,8 +18040,8 @@
                   "param_kind": "POSITIONAL_OR_KEYWORD"
                 },
                 {
-                  "annotation": "bool",
-                  "default": "True",
+                  "annotation": "bool | None",
+                  "default": "None",
                   "name": "prefer_dr_indicative",
                   "param_kind": "POSITIONAL_OR_KEYWORD"
                 }
@@ -18488,11 +18107,6 @@
               "params": [],
               "returns": "list[str]"
             },
-            "get_tradingview_url": {
-              "kind": "coroutine",
-              "params": [],
-              "returns": "str | None"
-            },
             "is_suspended": {
               "kind": "coroutine",
               "params": [],
@@ -18506,7 +18120,6 @@
           "properties": [
             "analyst_consensus_service",
             "chart_quotation_service",
-            "dr_indicative_price_service",
             "dr_profile_service",
             "highlight_data_service",
             "info_service",
@@ -18538,10 +18151,10 @@
         "StockHighlightDataService",
         "StockInfo",
         "StockInfoService",
-        "SymbolNotFoundError",
         "TYPE_CHECKING",
         "normalize_language",
-        "normalize_symbol"
+        "normalize_symbol",
+        "warn_deprecated"
       ],
       "functions": {}
     },

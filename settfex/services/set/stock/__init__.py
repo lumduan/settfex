@@ -29,13 +29,6 @@ from settfex.services.set.stock.corporate_action import (
     CorporateActionService,
     get_corporate_actions,
 )
-from settfex.services.set.stock.dr_indicative_price import (
-    DrIndicativePrice,
-    DrIndicativePriceService,
-    DrIndicativeQuotation,
-    TradingViewQuote,
-    get_dr_indicative_price,
-)
 from settfex.services.set.stock.financial import (
     Account,
     BalanceSheet,
@@ -156,12 +149,6 @@ __all__ = [
     "IndicativePriceExpression",
     "parse_indicative_price_expression",
     "get_dr_profile",
-    # DR Indicative Price Service (TradingView)
-    "DrIndicativePriceService",
-    "DrIndicativePrice",
-    "DrIndicativeQuotation",
-    "TradingViewQuote",
-    "get_dr_indicative_price",
     # Corporate Action Service
     "CorporateActionService",
     "CorporateAction",

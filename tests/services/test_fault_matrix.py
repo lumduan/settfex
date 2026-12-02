@@ -203,10 +203,11 @@ ENTRY_POINTS: list[tuple[str, str, tuple[Any, ...]]] = [
     ("settfex.services.sec.executive_trades", "get_executive_trade_report", ("592001352610",)),
 ]
 
-#: Deliberately excluded, with the reason — each needs a second response of a different shape, so
-#: a single injected fault would test the harness rather than the library:
-#:   get_latest_price / get_index_latest_price  - chained probes (DR profile, then chart)
-#:   get_dr_indicative_price                    - POSTs a foreign host (TradingView)
+#: Deliberately not listed, each with its reason (a fan-out or an optional extra needs a second
+#: response of a different shape, so a single injected fault would test the harness, not the library):
+#:   get_latest_price / get_index_latest_price  - covered: the same single chart request as
+#:                                                get_chart_quotation / get_index_chart_quotation
+#:                                                above, then a local latest-quotation pick
 #:   get_all_earnings_calls, get_earnings_call_detail / _transcript, *_dataframe
 #:                                              - fan-out or optional extras (pandas/tqdm)
 

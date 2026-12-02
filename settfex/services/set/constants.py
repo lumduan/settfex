@@ -29,8 +29,8 @@ SET_STOCK_LATEST_HISTORICAL_TRADING_ENDPOINT = "/api/set/stock/{symbol}/latest-h
 SET_STOCK_INFO_ENDPOINT = "/api/set/stock/{symbol}/info"
 
 # DR (Depositary Receipt) profile — issuer/underlying/conversion-ratio details plus the
-# "Indicative Price" TradingView chart link shown on the DR quote page. Answers non-DR
-# symbols (even valid ones like CPALL) with HTTP 404 {"message": "Invalid DR"}.
+# "Indicative Price" link and expression shown on the DR quote page (returned verbatim).
+# Answers non-DR symbols (even valid ones like CPALL) with HTTP 404 {"message": "Invalid DR"}.
 SET_DR_PROFILE_ENDPOINT = "/api/set/dr/{symbol}/profile"
 
 # News search API (market-wide; uses ?lang=). sourceId=company filters to company disclosures —
@@ -69,17 +69,6 @@ SET_EARNINGS_CALL_DETAIL_ENDPOINT = "/investor/vdo/{id}"
 SET_EARNINGS_CALL_FILTER_ENDPOINT = "/investor/filter/{name}"
 SET_OPPDAY_ORIGIN = "https://opportunity-day.setgroup.or.th"
 SET_OPPDAY_REFERER = "https://opportunity-day.setgroup.or.th/"
-
-# TradingView scanner — quotes for the legs of a DR's indicative-price expression (the
-# "Indicative Price" link on SET DR pages points at th.tradingview.com). Foreign,
-# unauthenticated, STATELESS host: never route through SessionManager (its auto-detect would
-# mis-warm it as SET, and the batch scan is a POST, which the persistent session path does
-# not support anyway). Over plain HTTP the `close` column is the last price (~15-min delayed
-# for exchange legs); `lp`/`lp_time` come back null (websocket-only) — do not request them.
-TRADINGVIEW_SCANNER_BASE_URL = "https://scanner.tradingview.com"
-TRADINGVIEW_SCAN_ENDPOINT = "/global/scan"
-TRADINGVIEW_ORIGIN = "https://th.tradingview.com"
-TRADINGVIEW_REFERER = "https://th.tradingview.com/"
 
 # Settrade (www.settrade.com) — SET Group's retail portal, which serves the IAA analyst-consensus
 # research behind https://www.settrade.com/th/equities/quote/{symbol}/analyst-consensus (the

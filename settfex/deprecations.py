@@ -56,9 +56,20 @@ class Deprecation(BaseModel):
 #: The registry. An entry is added in the release that starts warning, and removed in the
 #: release that makes the change — never before, and never silently.
 DEPRECATIONS: tuple[Deprecation, ...] = (
-    # Empty since 0.26.0. Retired: "consensus-overall-unknown-symbol" (since 0.25.0, changed in
-    # 0.26.0) -- get_consensus_overall() now raises SymbolNotFoundError for a symbol that is not
-    # listed on SET, where 0.25.0 warned and returned an empty summary.
+    # Retired: "consensus-overall-unknown-symbol" (since 0.25.0, changed in 0.26.0) --
+    # get_consensus_overall() now raises SymbolNotFoundError for a symbol that is not listed on
+    # SET, where 0.25.0 warned and returned an empty summary.
+    Deprecation(
+        id="stock-latest-price-prefer-dr-indicative",
+        what=(
+            "Stock.get_latest_price(prefer_dr_indicative=...) has no effect since 2.0.0: a DR's "
+            "latest price is SET's own traded price, and the third-party indicative price it "
+            "selected was removed."
+        ),
+        replacement="Drop the argument; the result is the same without it.",
+        since="2.0.0",
+        changes_in="3.0.0",
+    ),
 )
 
 _BY_ID: dict[str, Deprecation] = {d.id: d for d in DEPRECATIONS}

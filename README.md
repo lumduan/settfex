@@ -149,7 +149,7 @@ All examples include beginner explanations, professional trading use cases, and 
 15. **[Market Index](https://github.com/lumduan/settfex/blob/main/examples/set/15_market_index.ipynb)** - Index directory, SET50/SETESG quotations, constituents, and index membership per stock
 16. **[SET News](https://github.com/lumduan/settfex/blob/main/examples/set/16_news.ipynb)** - Company news/disclosures for all stocks: symbol/date/keyword filters, Thai headlines
 17. **[Market Holidays](https://github.com/lumduan/settfex/blob/main/examples/set/17_holiday.ipynb)** - Official market-closure calendar: is the market open, next holiday, long weekends
-18. **[Asset Types & Depositary Receipts](https://github.com/lumduan/settfex/blob/main/examples/set/18_dr_and_asset_type.ipynb)** - Tell stocks/ETFs/DRs/DWs apart, DR profiles, and TradingView indicative prices
+18. **[Asset Types & Depositary Receipts](https://github.com/lumduan/settfex/blob/main/examples/set/18_dr_and_asset_type.ipynb)** - Tell stocks/ETFs/DRs/DWs apart, DR profiles, and DR prices from SET
 19. **[Analyst Consensus (IAA)](https://github.com/lumduan/settfex/blob/main/examples/set/19_analyst_consensus.ipynb)** - Broker target prices, forecasts, research PDF links, and a whole-market buy/hold/sell screener
 20. **[Stock Info](https://github.com/lumduan/settfex/blob/main/examples/set/20_stock_info.ipynb)** - Live quote block and trading signs (SP/NC/NP/CB/XD): is a symbol suspended, best bid/offer, every security type
 
@@ -183,14 +183,13 @@ Want to dig deeper? Check out our detailed guides:
 - **[Trading Statistics Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/trading_stat.md)** - Historical trading performance and metrics
 - **[Price Performance Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/price_performance.md)** - Stock, sector, and market price performance comparison
 - **[Financial Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/financial.md)** - Balance sheet, income statement, and cash flow data
-- **[Chart Quotation Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/chart_quotation.md)** - Intraday/historical price chart series, plus the latest *traded* price relative to now (DRs answer with the indicative price — see below)
+- **[Chart Quotation Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/chart_quotation.md)** - Intraday/historical price chart series, plus the latest *traded* price relative to now (DRs included, since 2.0.0)
 - **[Latest Historical Trading Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/latest_historical_trading.md)** - Latest trading day summary with OHLCV and valuation metrics
 - **[Earnings Call (Opportunity Day) Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/earnings_call.md)** - OPPDAY earnings-call calendar with YouTube links, as models or a DataFrame
 - **[Market Index Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/index.md)** - Index directory (SET50/SET100/sSET/SETESG/...), quotations, constituents, and latest index value
 - **[News Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/news.md)** - Company news and disclosures for all stocks, with symbol/date/keyword filters
 - **[Market Holiday Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/holiday.md)** - Official SET market-closure calendar for the year, in English or Thai
-- **[DR Profile Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/profile_dr.md)** - Depositary Receipt details: issuer, underlying, conversion ratio, and the TradingView "Indicative Price" link
-- **[DR Indicative Price Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/dr_indicative_price.md)** - A DR's fair value in THB (underlying × FX ÷ ratio) from TradingView
+- **[DR Profile Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/profile_dr.md)** - Depositary Receipt details: issuer, underlying, conversion ratio
 - **[Analyst Consensus Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/analyst_consensus.md)** - IAA broker target prices, earnings forecasts and research PDF links, plus a market-wide buy/hold/sell screener
 - **[Stock Info Service](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/info.md)** - Live quote block and trading signs (`SP`/`NC`/`NP`/`CB`/`XD`) for every security type, plus best bid/offer
 
@@ -482,9 +481,8 @@ chart_1y = await get_chart_quotation("CPALL", period="1Y")
 print(f"1Y data points: {len(chart_1y.quotations)}")
 ```
 
-> **Depositary Receipts differ:** `Stock("GOOG80").get_latest_price()` returns the TradingView
-> **indicative** price instead of SET chart data (see the next section). The top-level
-> `get_latest_price()` function shown here is always SET chart data.
+> **Every symbol, DRs included, is priced from SET.** `Stock("GOOG80").get_latest_price()` is
+> the DR's own traded price on SET, exactly like a stock (since 2.0.0; see the next section).
 
 **👉 [Learn more about Chart Quotation & Latest Price](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/chart_quotation.md)**
 
@@ -493,33 +491,32 @@ print(f"1Y data points: {len(chart_1y.quotations)}")
 #### 🌏 Get Asset Types & Depositary Receipt Prices
 
 SET lists more than common stocks — ETFs, DRs, DWs, warrants, preferred shares and unit trusts all
-share the same APIs. Find out what a symbol actually *is*, and price DRs against their underlying:
+share the same APIs. Find out what a symbol actually *is*, and read a DR's terms and price from SET:
 
 ```python
-from settfex.services.set import AssetType, Stock, get_dr_indicative_price
+from settfex.services.set import AssetType, Stock
 
 # What kind of instrument is this?
 await Stock("CPALL").get_asset_type()      # AssetType.STOCK              ('stock')
 await Stock("1DIV").get_asset_type()       # AssetType.ETF                ('etf')
 await Stock("GOOG80").get_asset_type()     # AssetType.DEPOSITARY_RECEIPT ('dr')
 
-# DRs: issuer/underlying details + the "Indicative Price" TradingView chart
+# DRs: issuer, underlying and conversion ratio, as SET publishes them
 dr = Stock("GOOG80")
 profile = await dr.get_dr_profile()
-print(profile.underlying, profile.conversion_ratio)   # GOOG  "2,000 : 1"
-print(await dr.get_tradingview_url())                 # https://th.tradingview.com/chart/?symbol=...
+print(profile.underlying, profile.underlying_exchange, profile.conversion_ratio)  # GOOG ... "2,000 : 1"
 
-# Fair value in THB = underlying price × FX ÷ conversion ratio (live from TradingView)
-price = await get_dr_indicative_price("GOOG80")
-print(f"{price.indicative_price:.2f} THB "
-      f"({price.underlying.close} {price.underlying.currency} × {price.fx.close} ÷ {price.ratio:.0f})")
-
-# ...and get_latest_price() uses it automatically for DRs
-quote = await dr.get_latest_price()                   # DrIndicativeQuotation
-quote = await dr.get_latest_price(prefer_dr_indicative=False)  # SET traded price instead
+# A DR's price is its own traded price on SET, like any stock
+quote = await dr.get_latest_price()        # Quotation: price, volume, value, change
+info = await dr.get_info()                 # live quote block: last, prior, OHLC, best bid/offer
 ```
 
-**👉 [Learn more about DR Profiles](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/profile_dr.md)** · **[DR Indicative Price](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/dr_indicative_price.md)**
+> **Since 2.0.0 settfex computes no DR "indicative" (fair-value) price.** SET publishes none: its
+> DR page links out to a third-party chart for that, and settfex no longer contacts that party.
+> `get_dr_indicative_price()`, `Stock.get_indicative_price()` and the indicative-link helpers
+> were removed (see the [CHANGELOG](https://github.com/lumduan/settfex/blob/v2.0.0/CHANGELOG.md)).
+
+**👉 [Learn more about DR Profiles](https://github.com/lumduan/settfex/blob/main/docs/settfex/services/set/profile_dr.md)**
 
 ---
 

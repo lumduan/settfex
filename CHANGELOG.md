@@ -60,8 +60,11 @@ rate, the stock list (3,605 SET rows) and the holiday calendar (20 holidays).
   before `.strftime()`.
 - **`to_dataframe()`** with pandas 3 (0.19.0): missing values are `NaN`, not `None`. Use
   `pd.isna()`.
-- **`Stock.get_latest_price()`** (from 0.15.x): DR symbols return the TradingView indicative price
-  by default (0.16.0); pass `prefer_dr_indicative=False` for the SET chart path.
+- **`Stock.get_latest_price()`**: on the latest release it returns SET's traded price for every
+  symbol, as it did on 0.15.x.
+  - From 0.16.0 to 1.0.1, DR symbols returned a third-party indicative price instead.
+  - 2.0.0 removed that service (see 2.0.0 below), so code written for 0.15.x behaves the same.
+  - Do not pass `prefer_dr_indicative`: it is ignored and warns.
 - **SEC documents** (`settfex.services.sec`): read the **Migration** list under 0.24.0 below.
   `SecDocumentList` and `DownloadResult` are Pydantic models (`isinstance(x, list)` is now
   `False`); name lookups need `allow_name_match=True`; the incidental re-export
@@ -78,6 +81,54 @@ Run your own test suite on the new pin, then make one live call through each set
 use and compare the fields you read. That is how the verification above was done.
 
 ## [Unreleased]
+
+**settfex 2.0: a Depositary Receipt's price comes from SET only.**
+- The DR "indicative price" service is removed, at the data owner's request. It priced DRs from
+  a third-party chart scanner (TradingView).
+- settfex no longer contacts TradingView in any way.
+- SET itself publishes no DR fair-value number (its DR page links out for one), so a DR's price
+  is now its own SET trade.
+- This is a major release because public API is removed. There is no warning period: a removal at
+  the data owner's request cannot wait for one, the same as the ThaiBMA removal in 1.0.0.
+
+### Removed
+
+- The module `settfex.services.set.stock.dr_indicative_price` and everything in it:
+  `get_dr_indicative_price()`, `DrIndicativePriceService`, `DrIndicativePrice`,
+  `DrIndicativeQuotation` and `TradingViewQuote`.
+- `Stock.get_indicative_price()`, `Stock.get_tradingview_url()`, the
+  `Stock.dr_indicative_price_service` property, and `DrProfile.tradingview_url`.
+- The constants `TRADINGVIEW_SCANNER_BASE_URL`, `TRADINGVIEW_SCAN_ENDPOINT`,
+  `TRADINGVIEW_ORIGIN` and `TRADINGVIEW_REFERER`.
+- Incidental: `settfex.services.set.stock.stock` no longer has `SymbolNotFoundError` in its
+  namespace. Import it from `settfex.exceptions`, as always documented.
+
+### Changed
+
+- `Stock.get_latest_price()` returns SET's own traded price for DRs, exactly as for any symbol: a
+  plain `Quotation` with real volume.
+  - Until now it returned a third-party fair value (`DrIndicativeQuotation`) for DRs by default.
+  - It no longer probes the DR profile first, so a DR costs one request instead of up to two.
+- `DrProfile` still carries SET's `indicative_price_symbol` and `indicative_price_url` verbatim.
+  settfex never requests the link. `indicative_expression` still parses the formula, as data.
+
+### Deprecated
+
+- `Stock.get_latest_price(prefer_dr_indicative=...)` is accepted and ignored, and emits a
+  `DeprecationWarning` (registry id `stock-latest-price-prefer-dr-indicative`). It goes in 3.0.0.
+  Callers were advised on 2026-12-02 to pass `prefer_dr_indicative=False`, and removing the
+  argument outright would have broken exactly them.
+
+### Migration
+
+| Before (≤ 1.0.1) | Since 2.0.0 |
+|---|---|
+| `await get_dr_indicative_price("GOOG80")` | No replacement: SET publishes no DR fair value. Price the DR from SET: `await Stock("GOOG80").get_latest_price()` |
+| `await Stock(s).get_indicative_price()` | as above |
+| `await Stock(s).get_tradingview_url()` | `(await Stock(s).get_dr_profile()).indicative_price_url` (SET's link, verbatim) |
+| `profile.tradingview_url` | `profile.indicative_price_url` |
+| `await dr.get_latest_price(prefer_dr_indicative=False)` | `await dr.get_latest_price()`: same result, drop the argument |
+| `isinstance(q, DrIndicativeQuotation)` | always a plain `Quotation` |
 
 ### Internal
 
