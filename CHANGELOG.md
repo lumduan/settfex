@@ -82,6 +82,12 @@ use and compare the fields you read. That is how the verification above was done
 
 ## [Unreleased]
 
+### Internal
+
+- **Documentation: SET's stock chart endpoint rejects `period="3Y"`, `"5Y"` and `"MAX"`** (HTTP
+  400, live 2026-12-02); `"1Y"` is the deepest history (daily close, volume, value). The docs,
+  docstrings, AGENTS.md and CLAUDE.md said all nine periods worked. No code changed.
+
 ## [2.0.0] - 2026-12-02
 
 **settfex 2.0: a Depositary Receipt's price comes from SET only.**

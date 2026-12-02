@@ -13,6 +13,11 @@ Endpoint: `GET /api/set/stock/{symbol}/chart-quotation?period=1D&accumulated=fal
 ## Key Features
 
 - **Intraday + historical** — `period` of `1D`, `5D`, `1M`, `3M`, `6M`, `1Y`, `3Y`, `5Y`, `MAX`.
+  ⚠️ **Live 2026-12-02 (stocks): `3Y`, `5Y` and `MAX` answer HTTP 400** (`FetchError`), while `1M`
+  and `1Y` work in the same session — so **`1Y` is the deepest history**: one point per trading day
+  (~241), with `price` = the daily close (checked against SET's official prior close), plus daily
+  `volume` (shares) and `value` (THB); no open/high/low. `5D`, `3M`, `6M` and the index endpoint's
+  long periods were not tested. settfex has no other SET route to multi-year daily history.
 - **Latest traded price vs. now** — `get_latest_price()` returns the most recent quotation that
   actually traded (non-null `volume`), skipping future / lunch-break / no-trade buckets.
   This is SET chart data for **every** symbol, Depositary Receipts included (since 2.0.0).

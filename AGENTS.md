@@ -81,7 +81,7 @@ accepts `english`/`thai`; `config: FetcherConfig | None` tunes timeout/retries.
 | stock vs sector vs market returns | `get_price_performance(symbol, lang)` | `PricePerformanceData` |
 | financial statements | `get_balance_sheet` / `get_income_statement` / `get_cash_flow` `(symbol, lang)` | `list[...]`, multi-period |
 | **latest traded price** | `get_latest_price(symbol)` | `Quotation` (DRs too: SET's own traded price) |
-| intraday / historical price series | `get_chart_quotation(symbol, period="1D")` | `ChartQuotation` |
+| intraday / historical price series | `get_chart_quotation(symbol, period="1D")` | `ChartQuotation` — deepest is `period="1Y"` (daily closes + volume/value); `3Y`/`5Y`/`MAX` → HTTP 400 |
 | last completed session OHLCV | `get_latest_historical_trading(symbol)` | `LatestHistoricalTrading` |
 | **is it suspended? trading signs** (SP/NC/NP/CB/XD…), live quote block, best bid/offer | `get_stock_info(symbol)` | `StockInfo` — `.signs`, `.is_suspended`, `.has_sign()` |
 | company news & disclosures | `get_news(lang, symbol, from_date, to_date, keyword)` | `NewsSearchResponse` |
