@@ -404,3 +404,53 @@ class TestGetLatestPriceModel:
         )
         assert cq.get_latest_quotation(_at(11, 0)) is not None
         assert cq.get_latest_price(_at(11, 0)) == 0.9
+
+
+#: SET's verbatim answer to ``period=1Y`` for ADVANC, captured live 2026-12-02 15:03:35 ICT
+#: (241 points; trimmed to the first two and last two, nothing else changed). Note
+#: ``"intermissions": null`` -- and that ``change``/``percentChange`` on a daily period are measured
+#: against the window's ``prior`` (313.0), not day over day: 336 - 313 = 23 on two different days.
+DAILY_1Y_PAYLOAD: dict[str, Any] = {
+    "prior": 313.0,
+    "intermissions": None,
+    "quotations": [
+        {"datetime": "2025-12-02T00:00:00+07:00", "localDatetime": "2025-12-02T00:00:00",
+         "price": 312.0, "volume": 4180744.0, "value": 1298421200.0, "change": -1.0,
+         "percentChange": -0.3194888178913738},
+        {"datetime": "2025-12-03T00:00:00+07:00", "localDatetime": "2025-12-03T00:00:00",
+         "price": 308.0, "volume": 2859138.0, "value": 884867323, "change": -5.0,
+         "percentChange": -1.597444089456869},
+        {"datetime": "2026-11-30T00:00:00+07:00", "localDatetime": "2026-11-30T00:00:00",
+         "price": 336.0, "volume": 12286956, "value": 4140271837, "change": 23.0,
+         "percentChange": 7.348242811501597},
+        {"datetime": "2026-12-01T00:00:00+07:00", "localDatetime": "2026-12-01T00:00:00",
+         "price": 336.0, "volume": 5973901.0, "value": 1993581060.0, "change": 23.0,
+         "percentChange": 7.348242811501597},
+    ],
+}  # fmt: skip
+
+
+class TestDailyPeriodNullLists:
+    """2.0.1: SET's daily periods answer ``"intermissions": null``; the typed call must parse it."""
+
+    def test_the_live_1y_payload_parses(self) -> None:
+        chart = ChartQuotation.model_validate(DAILY_1Y_PAYLOAD)
+        assert chart.intermissions == [] and len(chart.quotations) == 4
+        assert chart.prior == 313.0
+        last = chart.quotations[-1]
+        assert (last.price, last.volume, last.value) == (336.0, 5973901.0, 1993581060.0)
+
+    @pytest.mark.parametrize("field", ["intermissions", "quotations"])
+    def test_a_null_list_is_an_empty_list(self, field: str) -> None:
+        payload = {"prior": 1.0, "intermissions": [], "quotations": [], field: None}
+        assert getattr(ChartQuotation.model_validate(payload), field) == []
+
+    def test_a_missing_list_was_and_is_empty(self) -> None:
+        chart = ChartQuotation.model_validate({"prior": 1.0})
+        assert chart.intermissions == [] and chart.quotations == []
+
+    @pytest.mark.asyncio
+    async def test_the_typed_service_call_no_longer_raises(self, mock_fetcher: Any) -> None:
+        mock_fetcher.fetch.return_value = _response(DAILY_1Y_PAYLOAD)
+        chart = await ChartQuotationService().fetch_chart_quotation("ADVANC", period="1Y")
+        assert chart.intermissions == [] and len(chart.quotations) == 4

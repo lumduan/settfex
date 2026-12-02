@@ -82,6 +82,20 @@ use and compare the fields you read. That is how the verification above was done
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-02
+
+### Fixed
+
+- **`get_chart_quotation(period="1Y")` (and the other daily periods) raised `ResponseParseError`.**
+  SET answers those periods with `"intermissions": null`, and `ChartQuotation` required a list.
+  `null` now reads as an empty list, exactly like a missing key always did, for `intermissions`
+  and `quotations`. The field types are unchanged.
+  - The raw `fetch_chart_quotation_raw()` was never affected.
+  - Reported by a downstream session on 2026-12-02. Pinned with SET's live `1Y` payload for
+    ADVANC, captured 15:03:35 ICT.
+- Documented, not changed: on daily periods `change`/`percent_change` are measured against the
+  window's `prior`, not day over day.
+
 ### Internal
 
 - **Documentation: SET's stock chart endpoint rejects `period="3Y"`, `"5Y"` and `"MAX"`** (HTTP

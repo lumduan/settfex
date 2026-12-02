@@ -18,6 +18,11 @@ Endpoint: `GET /api/set/stock/{symbol}/chart-quotation?period=1D&accumulated=fal
   (~241), with `price` = the daily close (checked against SET's official prior close), plus daily
   `volume` (shares) and `value` (THB); no open/high/low. `5D`, `3M`, `6M` and the index endpoint's
   long periods were not tested. settfex has no other SET route to multi-year daily history.
+  On a daily period SET sends `"intermissions": null`; until **2.0.1** that made the *typed*
+  `get_chart_quotation(period="1Y")` raise `ResponseParseError` (the raw call always worked).
+  ⚠️ **On daily periods `change`/`percent_change` are measured against the window's `prior`**
+  (the close before the window opens), **not day over day**: ADVANC's 2026-11-30 and 2026-12-01
+  points both read `change = 23.0` (336 − 313). Compute daily returns from consecutive `price`s.
 - **Latest traded price vs. now** — `get_latest_price()` returns the most recent quotation that
   actually traded (non-null `volume`), skipping future / lunch-break / no-trade buckets.
   This is SET chart data for **every** symbol, Depositary Receipts included (since 2.0.0).
