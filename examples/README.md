@@ -27,7 +27,7 @@ Complete tutorial series covering the SET services:
 15. **Market Index** - Index directory, quotations, constituents, index membership per stock
 16. **SET News** - Company news/disclosures for all stocks, with symbol/date/keyword filters
 17. **Market Holidays** - Official market-closure calendar: is the market open, next holiday
-18. **Asset Types & Depositary Receipts** - Classify stocks/ETFs/DRs/DWs, DR profiles, TradingView indicative prices
+18. **Asset Types & Depositary Receipts** - Classify stocks/ETFs/DRs/DWs, DR profiles, DR prices from SET
 19. **Analyst Consensus (IAA)** - Broker target prices, earnings forecasts and research PDFs
 20. **Stock Info** - Live quote block and trading signs (SP/NC/NP/CB/XD), every security type
 

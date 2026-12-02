@@ -204,9 +204,11 @@ class TestDrProfileModel:
         profile = DrProfile.model_validate(payload)
         assert profile.indicative_expression is None  # logged, never raises
 
-    def test_tradingview_url_property(self):
+    def test_the_indicative_link_is_sets_field_verbatim(self):
+        """2.0.0: settfex returns SET's link as data and never follows it."""
         profile = DrProfile.model_validate(SAMPLE_DR_PROFILE)
-        assert profile.tradingview_url == SAMPLE_DR_PROFILE["indicativePriceUrl"]
+        assert profile.indicative_price_url == SAMPLE_DR_PROFILE["indicativePriceUrl"]
+        assert not hasattr(profile, "tradingview_url"), "removed in 2.0.0"
 
     def test_asset_type_is_dr(self):
         profile = DrProfile.model_validate(SAMPLE_DR_PROFILE)
@@ -295,7 +297,7 @@ class TestConvenienceFunction:
 
 @pytest.mark.asyncio
 class TestStockIntegration:
-    """Stock.get_dr_profile caching and Stock.get_tradingview_url."""
+    """Stock.get_dr_profile caching."""
 
     async def test_stock_get_dr_profile_cached_single_fetch(self, mock_fetcher):
         mock_fetcher.fetch.return_value = _response(SAMPLE_DR_PROFILE)
@@ -304,7 +306,6 @@ class TestStockIntegration:
         second = await stock.get_dr_profile()
         assert first is second
         assert mock_fetcher.fetch.call_count == 1
-        assert stock._is_dr is True
 
     async def test_stock_get_dr_profile_refresh_refetches(self, mock_fetcher):
         mock_fetcher.fetch.return_value = _response(SAMPLE_DR_PROFILE)
@@ -321,13 +322,10 @@ class TestStockIntegration:
         await stock.get_dr_profile(lang="en")
         assert mock_fetcher.fetch.call_count == 2
 
-    async def test_stock_get_tradingview_url(self, mock_fetcher):
-        mock_fetcher.fetch.return_value = _response(SAMPLE_DR_PROFILE)
-        url = await Stock("GOOG80").get_tradingview_url()
-        assert url == SAMPLE_DR_PROFILE["indicativePriceUrl"]
-
-    async def test_stock_get_tradingview_url_none_for_non_dr(self, mock_fetcher):
+    async def test_a_non_dr_raises_and_is_not_cached(self, mock_fetcher):
         mock_fetcher.fetch.return_value = _response({"message": "Invalid DR"}, status_code=404)
         stock = Stock("CPALL")
-        assert await stock.get_tradingview_url() is None
-        assert stock._is_dr is False
+        for _ in range(2):
+            with pytest.raises(SymbolNotFoundError):
+                await stock.get_dr_profile()
+        assert mock_fetcher.fetch.call_count == 2

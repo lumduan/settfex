@@ -64,7 +64,7 @@ Usage:
     >>> asyncio.run(main())
 """
 
-__version__ = "1.0.1"
+__version__ = "2.0.0"
 __author__ = "batt"
 __license__ = "MIT"
 
@@ -112,7 +112,6 @@ from settfex.services.set import (
     AssetType,
     CompanyProfile,
     ConsensusOverallResponse,
-    DrIndicativePrice,
     DrProfile,
     HolidayCalendar,
     IndexCompositionResponse,
@@ -130,7 +129,6 @@ from settfex.services.set import (
     get_analyst_consensus_dataframes,
     get_company_profile,
     get_consensus_overall,
-    get_dr_indicative_price,
     get_dr_profile,
     get_highlight_data,
     get_holidays,
@@ -183,7 +181,6 @@ __all__ = [
     "get_news_detail",
     "get_holidays",
     "get_dr_profile",
-    "get_dr_indicative_price",
     "get_analyst_consensus",
     "get_analyst_consensus_dataframes",
     "get_consensus_overall",
@@ -218,7 +215,6 @@ __all__ = [
     "CompanyProfile",
     "AssetType",
     "DrProfile",
-    "DrIndicativePrice",
     "IndexListResponse",
     "IndexInfo",
     "IndexCompositionResponse",

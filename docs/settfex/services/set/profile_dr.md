@@ -1,8 +1,13 @@
 # DR Profile Service
 
 Fetch Depositary Receipt (DR) details from the SET API — issuer and underlying information,
-the conversion ratio, and the **TradingView "Indicative Price" chart link** shown on SET's DR
-pages (e.g. GOOG80, MICRON01).
+the conversion ratio, and the two "Indicative Price" fields SET publishes for each DR
+(e.g. GOOG80, MICRON01), returned verbatim.
+
+> **Since 2.0.0 settfex computes no DR indicative (fair-value) price.** SET publishes no such
+> number: its DR page sends the "Indicative Price" menu to an external chart. settfex returns
+> SET's link and expression as data and contacts neither. A DR's *price* is its own SET trade:
+> `Stock(symbol).get_latest_price()` / `get_info()`.
 
 ## Overview
 
@@ -10,8 +15,7 @@ pages (e.g. GOOG80, MICRON01).
 - **Host:** `www.set.or.th` (SessionManager/Incapsula handling applies, like every SET service)
 - **Scope:** DR symbols only — the endpoint answers **every** non-DR symbol (including valid
   listed stocks like `CPALL`) with HTTP 404 body `{"message": "Invalid DR"}`
-- Backs `Stock.get_dr_profile()`, `Stock.get_tradingview_url()`, and the DR indicative price
-  service (see [dr_indicative_price.md](dr_indicative_price.md))
+- Backs `Stock.get_dr_profile()`
 
 ## Quick Start
 
@@ -22,7 +26,7 @@ profile = await get_dr_profile("GOOG80")
 print(profile.underlying)              # "GOOG"
 print(profile.underlying_exchange)     # "The Nasdaq Global Select Market"
 print(profile.conversion_ratio)        # "2,000 : 1" (verbatim string)
-print(profile.tradingview_url)         # https://th.tradingview.com/chart/?symbol=NASDAQ%3AGOOG*FX_IDC%3AUSDTHB%2F2000.0
+print(profile.indicative_price_url)    # SET's external chart link, verbatim
 
 expr = profile.indicative_expression   # parsed IndicativePriceExpression
 print(expr.tickers, expr.ratio)        # ['NASDAQ:GOOG', 'FX_IDC:USDTHB'] 2000.0
@@ -34,8 +38,8 @@ Via the unified `Stock` class (cached per language on the instance):
 from settfex.services.set import Stock
 
 stock = Stock("GOOG80")
-dr = await stock.get_dr_profile()
-url = await stock.get_tradingview_url()   # None for non-DR symbols
+dr = await stock.get_dr_profile()         # SymbolNotFoundError for a non-DR symbol
+price = await stock.get_latest_price()    # the DR's own traded price on SET
 ```
 
 ## Models
@@ -50,17 +54,16 @@ documented by SET. Key fields:
 | `symbol` | — | DR symbol, e.g. `GOOG80` |
 | `issuer` / `issuer_name` | `issuerName` | e.g. `KTB` / KRUNG THAI BANK |
 | `security_type` / `security_type_name` | `securityType` / `securityTypeName` | `"X"` / `"Depositary Receipts"` |
-| `conversion_ratio` | `conversionRatio` | **Verbatim string** (`"2,000 : 1"`) — the numeric ratio used for pricing comes from the expression instead |
+| `conversion_ratio` | `conversionRatio` | **Verbatim string** (`"2,000 : 1"`); the numeric divisor is also in `indicative_expression.ratio` |
 | `underlying` / `underlying_name` | — / `underlyingName` | e.g. `GOOG` / ALPHABET INC. |
 | `underlying_exchange` / `underlying_url` | `underlyingExchange` / `underlyingUrl` | Home exchange + info link |
 | `fractional_trade` | `fractionalTrade` | `True` for fractional (DRx) trading |
 | `trading_session` | `tradingSession` | e.g. `"Day & Night Session"` |
-| `indicative_price_symbol` | `indicativePriceSymbol` | TradingView expression, e.g. `NASDAQ:GOOG*FX_IDC:USDTHB/2000.0` — **sometimes null** (HERMES80, BYDCOM80, NDX01) |
-| `indicative_price_url` | `indicativePriceUrl` | TradingView chart URL — always present in probes |
+| `indicative_price_symbol` | `indicativePriceSymbol` | The expression SET publishes, e.g. `NASDAQ:GOOG*FX_IDC:USDTHB/2000.0` — **sometimes null** (HERMES80, BYDCOM80, NDX01) |
+| `indicative_price_url` | `indicativePriceUrl` | The external chart link behind the "Indicative Price" menu, verbatim — always present in probes. settfex never requests it |
 
 Derived properties:
 
-- `tradingview_url` → the `indicative_price_url` (the "Indicative Price" menu link)
 - `indicative_expression` → parsed `IndicativePriceExpression | None`; prefers
   `indicative_price_symbol`, and **recovers the expression from the URL's `symbol` query
   parameter when that field is null**. Logs and returns `None` on parse failure — never raises.
@@ -72,7 +75,7 @@ Observed grammar: `{EXCHANGE}:{TICKER}*FX_IDC:{CCY}THB/{ratio}` (NASDAQ, EURONEX
 HKEX tickers are numeric like `HKEX:1211`). Parsing is defensive:
 
 - trailing `/<float>` → `ratio` (must be > 0); absent → `1.0`
-- `*`-separated TradingView tickers (1..n) → `tickers`
+- `*`-separated exchange-qualified tickers (1..n) → `tickers`
 - raises `ValueError` on empty input, no tickers, or a bad/non-positive ratio
 
 ## Service Class
@@ -94,7 +97,8 @@ HKEX tickers are numeric like `HKEX:1211`). Parsing is defensive:
 
 ## Related Services
 
-- [dr_indicative_price.md](dr_indicative_price.md) — evaluates the expression via TradingView
+- [chart_quotation.md](chart_quotation.md) — a DR's latest traded price, like any symbol
+- [info.md](info.md) — the live quote block (last, prior, OHLC, best bid/offer) for DRs too
 - [profile_stock.md](profile_stock.md) — the generic stock profile (works for DRs too;
   source of `securityType` → `AssetType`)
 - [list.md](list.md) — `filter_by_asset_type(AssetType.DEPOSITARY_RECEIPT)` lists all DRs

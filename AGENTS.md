@@ -80,7 +80,7 @@ accepts `english`/`thai`; `config: FetcherConfig | None` tunes timeout/retries.
 | trading stats over YTD…1Y | `get_trading_stats(symbol, lang)` | `list[TradingStat]` |
 | stock vs sector vs market returns | `get_price_performance(symbol, lang)` | `PricePerformanceData` |
 | financial statements | `get_balance_sheet` / `get_income_statement` / `get_cash_flow` `(symbol, lang)` | `list[...]`, multi-period |
-| **latest traded price** | `get_latest_price(symbol)` | `Quotation` — see the DR trap below |
+| **latest traded price** | `get_latest_price(symbol)` | `Quotation` (DRs too: SET's own traded price) |
 | intraday / historical price series | `get_chart_quotation(symbol, period="1D")` | `ChartQuotation` |
 | last completed session OHLCV | `get_latest_historical_trading(symbol)` | `LatestHistoricalTrading` |
 | **is it suspended? trading signs** (SP/NC/NP/CB/XD…), live quote block, best bid/offer | `get_stock_info(symbol)` | `StockInfo` — `.signs`, `.is_suspended`, `.has_sign()` |
@@ -92,7 +92,6 @@ accepts `english`/`thai`; `config: FetcherConfig | None` tunes timeout/retries.
 | **buy/hold/sell counts** (one stock, or the whole market) | `get_consensus_overall(symbol=None, lang)` | `ConsensusOverallResponse` |
 | both consensus tables as DataFrames | `get_analyst_consensus_dataframes(symbol)` | `(stats_df, brokers_df)` |
 | DR issuer / underlying / ratio | `get_dr_profile(symbol, lang)` | `DrProfile` |
-| DR fair value in THB | `get_dr_indicative_price(symbol)` | `DrIndicativePrice` |
 
 Indices: `get_index_list(lang)`, `get_index_info(symbol, lang)`,
 `get_index_composition(symbol, lang)` (constituents), `get_index_latest_price(symbol)`.
@@ -331,7 +330,7 @@ being wrong, so none of them will announce itself.
 
 | Behaviour | What you must do |
 |---|---|
-| **`Stock.get_latest_price()` returns a TradingView *indicative* price for DRs**, not a SET trade — `volume` and `change` are `None` | divergence from the DR's SET close is expected, not a bug. Pass `prefer_dr_indicative=False` for the SET-traded price |
+| **There is no DR fair-value ("indicative") price in settfex since 2.0.0** — SET publishes none, and the third-party source was removed. `get_dr_indicative_price` no longer exists; `Stock.get_latest_price()` is the DR's SET-traded price, and `prefer_dr_indicative` is accepted but ignored (DeprecationWarning) | price a DR from its SET trade; do not pass `prefer_dr_indicative` |
 | **A consensus aggregate row is not any one broker's row** — every column is aggregated independently. `high.target_price` and `high.target_price_change` came from *different* brokers in a live probe | never reconstruct one field from another across an aggregate row |
 | **`HolidayCalendar.is_holiday()` is not "is the market open"** — weekends are absent from the payload | combine it with a weekday check |
 | **`SET` and `mai` have no constituent list** (HTTP 404) | query a sub-index such as `SET50`, a sector, or an industry |

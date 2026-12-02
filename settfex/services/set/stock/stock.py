@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from settfex.exceptions import SymbolNotFoundError
+from settfex.deprecations import warn_deprecated
 from settfex.services.set.asset_type import AssetType
 from settfex.services.set.stock.chart_quotation import (
     ChartQuotation,
@@ -33,10 +33,6 @@ if TYPE_CHECKING:
         AnalystConsensus,
         AnalystConsensusService,
         ConsensusOverallResponse,
-    )
-    from settfex.services.set.stock.dr_indicative_price import (
-        DrIndicativePrice,
-        DrIndicativePriceService,
     )
     from settfex.services.set.stock.profile_dr import DrProfile, DrProfileService
     from settfex.services.set.stock.profile_stock import StockProfile, StockProfileService
@@ -92,7 +88,6 @@ class Stock:
         self._shareholder_service: ShareholderService | None = None
         self._news_service: NewsService | None = None
         self._dr_profile_service: DrProfileService | None = None
-        self._dr_indicative_price_service: DrIndicativePriceService | None = None
         self._analyst_consensus_service: AnalystConsensusService | None = None
 
         # Instance caches (static per listing; a new Stock instance starts clean).
@@ -100,9 +95,6 @@ class Stock:
         # Analyst consensus moves at most once a day, so one fetch per instance is plenty.
         self._analyst_consensus: AnalystConsensus | None = None
         self._dr_profiles: dict[str, DrProfile] = {}
-        # Tri-state: None = not probed yet, True/False = known (a DR-profile 404 means
-        # "not a DR" — the endpoint 404s for every non-DR symbol, even valid ones).
-        self._is_dr: bool | None = None
 
         logger.info(f"Stock instance created for symbol '{self.symbol}'")
 
@@ -183,83 +175,40 @@ class Stock:
         period: PeriodType = "1D",
         accumulated: bool = False,
         as_of: datetime | None = None,
-        prefer_dr_indicative: bool = True,
+        prefer_dr_indicative: bool | None = None,
     ) -> Quotation | None:
         """
         Fetch the latest price quotation for this symbol relative to ``as_of``.
 
-        For regular symbols this returns the most recent SET quotation with a non-null volume
-        at or before ``as_of`` (default: now in Asia/Bangkok), excluding the pre-populated
-        future/no-trade buckets — or None if nothing has traded yet.
-
-        For **DR symbols** (e.g. GOOG80) this returns the TradingView **indicative price**
-        instead — ``underlying x FX / conversion ratio`` in THB, the same number behind the
-        "Indicative Price" menu on SET's DR pages. It keeps moving while SET is closed
-        (underlying markets trade on their own hours; exchange legs are ~15-min delayed).
-        The result is then a :class:`DrIndicativeQuotation` — a ``Quotation`` subclass whose
-        ``price`` is the indicative price, whose ``volume``/``value``/``change``/
-        ``percent_change`` are ``None`` (it is a fair value, not a SET trade), and whose
-        ``.indicative`` field carries the full computation (legs, ratio, delay flags). Any
-        failure on the TradingView path falls back gracefully to the SET chart data.
-
-        The DR path is skipped when ``prefer_dr_indicative=False`` or when an explicit
-        ``as_of`` is given (TradingView serves only "now" — it cannot answer a historical
-        instant); ``period``/``accumulated`` only affect the SET chart path.
+        Returns the most recent SET quotation with a non-null volume at or before ``as_of``
+        (default: now in Asia/Bangkok), excluding the pre-populated future/no-trade buckets, or
+        None if nothing has traded yet. Since 2.0.0 this is SET's own traded price for EVERY
+        symbol, DRs included: settfex no longer computes a DR "indicative" price from a third
+        party.
 
         Args:
             period: Time period — one of '1D','5D','1M','3M','6M','1Y','3Y','5Y','MAX'
             accumulated: Whether to return accumulated volume/value (default: False)
             as_of: Reference instant; naive values are treated as Asia/Bangkok local time.
-                Defaults to now in Asia/Bangkok. Passing a value forces the SET chart path.
-            prefer_dr_indicative: Use the TradingView indicative price for DRs (default:
-                True). Pass False to always return the SET traded quotation.
+                Defaults to now in Asia/Bangkok.
+            prefer_dr_indicative: Deprecated and ignored since 2.0.0 (it chose the removed
+                DR indicative price). Passing it emits a DeprecationWarning; it is removed in
+                3.0.0.
 
         Returns:
-            The latest Quotation (a DrIndicativeQuotation for DRs on the indicative path),
-            or None if nothing has traded by ``as_of``
+            The latest Quotation, or None if nothing has traded by ``as_of``
 
         Example:
             >>> stock = Stock("CPALL")
             >>> q = await stock.get_latest_price()
             >>> if q:
             ...     print(f"{q.local_datetime}: {q.price} (vol {q.volume})")
-            >>>
-            >>> dr = Stock("GOOG80")
-            >>> q = await dr.get_latest_price()          # TradingView indicative price
-            >>> q = await dr.get_latest_price(prefer_dr_indicative=False)  # SET traded price
         """
-        if prefer_dr_indicative and as_of is None:
-            quotation = await self._get_dr_indicative_quotation()
-            if quotation is not None:
-                return quotation
-
+        if prefer_dr_indicative is not None:
+            warn_deprecated("stock-latest-price-prefer-dr-indicative")
         logger.debug(f"Fetching latest price for {self.symbol} period={period}")
         data = await self.get_chart_quotation(period=period, accumulated=accumulated)
         return data.get_latest_quotation(as_of)
-
-    async def _get_dr_indicative_quotation(self) -> Quotation | None:
-        """DR auto-switch for :meth:`get_latest_price` — the only place with fallback logic.
-
-        Returns the TradingView indicative price as a quotation, or ``None`` meaning "use the
-        SET chart path": the symbol is a known non-DR (cached after one 404 probe per
-        instance), or the indicative computation failed (any error → graceful fallback;
-        DR-ness is never cached off a transient failure).
-        """
-        if self._is_dr is False:
-            return None
-        try:
-            indicative = await self.get_indicative_price()
-        except SymbolNotFoundError:
-            # get_dr_profile already cached self._is_dr = False for this instance.
-            logger.debug(f"{self.symbol} is not a DR; using SET chart data for latest price")
-            return None
-        except Exception as exc:
-            logger.warning(
-                f"DR indicative price unavailable for {self.symbol}; "
-                f"falling back to SET chart data: {exc}"
-            )
-            return None
-        return indicative.to_quotation()
 
     @property
     def latest_historical_trading_service(self) -> LatestHistoricalTradingService:
@@ -530,8 +479,8 @@ class Stock:
         """
         Fetch the DR (Depositary Receipt) profile for this symbol.
 
-        Includes issuer/underlying details, the conversion ratio, and the TradingView
-        "Indicative Price" link. Cached per language on the instance (the ratio and
+        Includes issuer/underlying details, the conversion ratio, and SET's "Indicative
+        Price" link and expression (verbatim). Cached per language on the instance (the ratio and
         expression are static per listing).
 
         Args:
@@ -560,83 +509,9 @@ class Stock:
             return cached
 
         logger.debug(f"Fetching DR profile for {self.symbol} (lang={lang_key})")
-        try:
-            profile = await self.dr_profile_service.fetch_dr_profile(
-                symbol=self.symbol, lang=lang_key
-            )
-        except SymbolNotFoundError:
-            self._is_dr = False
-            raise
-        self._is_dr = True
+        profile = await self.dr_profile_service.fetch_dr_profile(symbol=self.symbol, lang=lang_key)
         self._dr_profiles[lang_key] = profile
         return profile
-
-    async def get_tradingview_url(self) -> str | None:
-        """
-        Get the TradingView "Indicative Price" chart URL for this symbol (DRs only).
-
-        This is the link behind the "Indicative Price" menu on SET's DR pages, e.g.
-        ``https://th.tradingview.com/chart/?symbol=NASDAQ%3AGOOG*FX_IDC%3AUSDTHB%2F2000.0``
-        for GOOG80.
-
-        Returns:
-            The TradingView chart URL, or ``None`` when this symbol is not a DR (other
-            failures propagate).
-
-        Example:
-            >>> stock = Stock("GOOG80")
-            >>> url = await stock.get_tradingview_url()
-            >>> print(url)
-        """
-        try:
-            profile = await self.get_dr_profile()
-        except SymbolNotFoundError:
-            logger.debug(f"{self.symbol} is not a DR; no TradingView indicative URL")
-            return None
-        return profile.tradingview_url
-
-    @property
-    def dr_indicative_price_service(self) -> DrIndicativePriceService:
-        """
-        Get or create DR indicative price service instance.
-
-        Returns:
-            DrIndicativePriceService instance
-        """
-        if self._dr_indicative_price_service is None:
-            from settfex.services.set.stock.dr_indicative_price import DrIndicativePriceService
-
-            self._dr_indicative_price_service = DrIndicativePriceService(config=self.config)
-        return self._dr_indicative_price_service
-
-    async def get_indicative_price(self) -> DrIndicativePrice:
-        """
-        Compute this DR's indicative price (underlying x FX / ratio) from TradingView.
-
-        Fetches the legs of SET's indicative-price expression from TradingView's scanner in
-        one batch request and evaluates it. Exchange legs are ~15-minute delayed; the value
-        moves while SET is closed, so it routinely diverges from the DR's own last traded
-        price on SET.
-
-        Returns:
-            DrIndicativePrice with the THB fair value, per-leg quotes, and provenance
-
-        Raises:
-            SymbolNotFoundError: If this symbol is not a DR.
-            FetchError: When no usable expression exists, a leg quote is missing/null, or on
-                HTTP/transport failures.
-            ResponseParseError: If a response cannot be parsed.
-
-        Example:
-            >>> stock = Stock("GOOG80")
-            >>> price = await stock.get_indicative_price()
-            >>> print(f"{price.indicative_price:.2f} THB (delayed={price.is_delayed})")
-        """
-        profile = await self.get_dr_profile()
-        logger.debug(f"Computing indicative price for {self.symbol}")
-        return await self.dr_indicative_price_service.fetch_indicative_price(
-            self.symbol, profile=profile
-        )
 
     @property
     def shareholder_service(self) -> ShareholderService:

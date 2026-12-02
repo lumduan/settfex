@@ -1,10 +1,11 @@
-"""SET DR Profile Service - Fetch Depositary Receipt details incl. the TradingView link.
+"""SET DR Profile Service - Fetch Depositary Receipt details as SET publishes them.
 
 The ``/api/set/dr/{symbol}/profile`` endpoint backs the DR quote page
 (https://www.set.or.th/en/market/product/dr/quote/GOOG80/price) and returns issuer and
-underlying details, the conversion ratio, and the "Indicative Price" TradingView chart link —
-an ``underlying x FX / ratio`` fair-value expression such as
-``NASDAQ:GOOG*FX_IDC:USDTHB/2000.0``.
+underlying details, the conversion ratio, and the two fields behind the page's "Indicative
+Price" menu: an external chart link and the ``underlying x FX / ratio`` expression it plots
+(e.g. ``NASDAQ:GOOG*FX_IDC:USDTHB/2000.0``). settfex returns both verbatim and contacts
+neither: since 2.0.0 it computes no indicative price (a DR's price is SET's own traded price).
 
 Quirks (live-probed 2026-08-03):
 
@@ -35,9 +36,9 @@ from settfex.utils.parsing import ResponseParseError, decode_json, validate_or_r
 class IndicativePriceExpression(BaseModel):
     """Parsed form of a DR indicative-price expression (``NASDAQ:GOOG*FX_IDC:USDTHB/2000.0``)."""
 
-    expression: str = Field(description="Raw TradingView expression")
+    expression: str = Field(description="Raw expression, as SET publishes it")
     tickers: list[str] = Field(
-        description="Ordered TradingView tickers (the multiplied legs, 1..n)"
+        description="Ordered exchange-qualified tickers (the multiplied legs, 1..n)"
     )
     ratio: float = Field(description="Trailing conversion-ratio divisor (1.0 when absent)")
 
@@ -45,11 +46,11 @@ class IndicativePriceExpression(BaseModel):
 
 
 def parse_indicative_price_expression(expression: str) -> IndicativePriceExpression:
-    """Parse a TradingView indicative-price expression defensively.
+    """Parse a DR indicative-price expression (as SET publishes it) defensively.
 
     Grammar observed live: ``{EXCHANGE}:{TICKER}*FX_IDC:{CCY}THB/{ratio}`` — only the
     structure is assumed: an optional trailing ``/<float>`` conversion-ratio divisor and one
-    or more ``*``-separated TradingView tickers. Exchange names and the FX-leg shape are not
+    or more ``*``-separated exchange-qualified tickers. Exchange names and the FX-leg shape are not
     validated (HKEX tickers are numeric, e.g. ``HKEX:1211``; future DRs may differ).
 
     Args:
@@ -85,9 +86,9 @@ def parse_indicative_price_expression(expression: str) -> IndicativePriceExpress
 
 
 def _expression_from_url(url: str | None) -> str | None:
-    """Recover the raw expression from a TradingView chart URL's ``symbol`` query parameter.
+    """Recover the raw expression from the chart link's ``symbol`` query parameter.
 
-    ``https://th.tradingview.com/chart/?symbol=NASDAQ%3AGOOG*FX_IDC%3AUSDTHB%2F2000.0`` →
+    ``https://<chart host>/chart/?symbol=NASDAQ%3AGOOG*FX_IDC%3AUSDTHB%2F2000.0`` →
     ``NASDAQ:GOOG*FX_IDC:USDTHB/2000.0`` (percent-decoding is handled by ``parse_qs``).
     """
     if not url:
@@ -185,25 +186,20 @@ class DrProfile(BaseModel):
         default=None,
         alias="indicativePriceSymbol",
         description=(
-            "TradingView fair-value expression (e.g. 'NASDAQ:GOOG*FX_IDC:USDTHB/2000.0'); "
+            "Indicative-price expression SET publishes (e.g. 'NASDAQ:GOOG*FX_IDC:USDTHB/2000.0'); "
             "sometimes null — see indicative_expression"
         ),
     )
     indicative_price_url: str | None = Field(
         default=None,
         alias="indicativePriceUrl",
-        description="TradingView chart URL for the indicative price ('Indicative Price' menu)",
+        description="External chart link behind the DR page's 'Indicative Price' menu (verbatim)",
     )
 
     model_config = ConfigDict(
         populate_by_name=True,  # Allow both field name and alias
         str_strip_whitespace=True,  # Strip whitespace from strings
     )
-
-    @property
-    def tradingview_url(self) -> str | None:
-        """The SET "Indicative Price" TradingView chart URL for this DR."""
-        return self.indicative_price_url
 
     @property
     def indicative_expression(self) -> IndicativePriceExpression | None:
@@ -232,8 +228,8 @@ class DrProfileService:
     """
     Service for fetching DR (Depositary Receipt) profile data from the SET API.
 
-    Provides issuer/underlying details, the conversion ratio, and the TradingView
-    "Indicative Price" link for DR symbols such as GOOG80 or MICRON01.
+    Provides issuer/underlying details, the conversion ratio, and SET's "Indicative Price"
+    link and expression (verbatim) for DR symbols such as GOOG80 or MICRON01.
     """
 
     def __init__(self, config: FetcherConfig | None = None) -> None:
@@ -311,8 +307,8 @@ class DrProfileService:
             lang: Language for response ('en' or 'th', default: 'en')
 
         Returns:
-            DrProfile with issuer/underlying details, conversion ratio, and the
-            TradingView indicative-price link
+            DrProfile with issuer/underlying details, conversion ratio, and SET's
+            indicative-price link and expression
 
         Raises:
             InvalidSymbolError: If the symbol is empty.
@@ -325,7 +321,7 @@ class DrProfileService:
             >>> service = DrProfileService()
             >>> profile = await service.fetch_dr_profile("GOOG80")
             >>> print(f"{profile.underlying} @ {profile.underlying_exchange}")
-            >>> print(f"TradingView: {profile.tradingview_url}")
+            >>> print(f"ratio {profile.conversion_ratio}")
         """
         symbol, data = await self._fetch_payload(symbol, lang)
         profile = validate_or_raise(DrProfile, data, context=f"{symbol} (dr-profile)")
@@ -383,13 +379,13 @@ async def get_dr_profile(
         config: Optional fetcher configuration
 
     Returns:
-        DrProfile with issuer/underlying details, conversion ratio, and the TradingView
-        indicative-price link
+        DrProfile with issuer/underlying details, conversion ratio, and SET's
+        indicative-price link and expression
 
     Example:
         >>> from settfex.services.set.stock import get_dr_profile
         >>> profile = await get_dr_profile("GOOG80")
-        >>> print(f"{profile.symbol}: {profile.tradingview_url}")
+        >>> print(f"{profile.symbol}: {profile.underlying} @ {profile.underlying_exchange}")
     """
     service = DrProfileService(config=config)
     return await service.fetch_dr_profile(symbol=symbol, lang=lang)

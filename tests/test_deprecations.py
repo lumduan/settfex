@@ -32,8 +32,23 @@ PACKAGE_ROOT = Path(settfex.__file__).resolve().parent
 
 #: One trigger per registered deprecation: an async callable that performs the deprecated action
 #: with the network faked, and must emit that entry's warning. Keyed by deprecation id.
+async def _latest_price_with_prefer_dr_indicative() -> Any:
+    from unittest.mock import AsyncMock, patch
+
+    from settfex.services.set.stock import Stock
+    from settfex.services.set.stock.chart_quotation import ChartQuotation
+
+    empty = ChartQuotation.model_validate({"prior": 1.0, "intermissions": [], "quotations": []})
+    with patch(
+        "settfex.services.set.stock.chart_quotation.ChartQuotationService.fetch_chart_quotation",
+        AsyncMock(return_value=empty),
+    ):
+        return await Stock("GOOG80").get_latest_price(prefer_dr_indicative=False)
+
+
 TRIGGERS: dict[str, Callable[[], Awaitable[Any]]] = {
-    # Empty since 0.26.0: "consensus-overall-unknown-symbol" made its change and was retired.
+    # Retired: "consensus-overall-unknown-symbol" (changed in 0.26.0).
+    "stock-latest-price-prefer-dr-indicative": _latest_price_with_prefer_dr_indicative,
 }
 
 
