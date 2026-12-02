@@ -152,7 +152,7 @@ class Stock:
         Fetch chart quotation data for this stock.
 
         Args:
-            period: Time period — one of '1D','5D','1M','3M','6M','1Y','3Y','5Y','MAX'
+            period: Time period — one of PeriodType ('3Y'/'5Y'/'MAX' → HTTP 400)
             accumulated: Whether to return accumulated volume/value (default: False)
 
         Returns:
@@ -187,7 +187,7 @@ class Stock:
         party.
 
         Args:
-            period: Time period — one of '1D','5D','1M','3M','6M','1Y','3Y','5Y','MAX'
+            period: Time period — one of PeriodType ('3Y'/'5Y'/'MAX' → HTTP 400)
             accumulated: Whether to return accumulated volume/value (default: False)
             as_of: Reference instant; naive values are treated as Asia/Bangkok local time.
                 Defaults to now in Asia/Bangkok.

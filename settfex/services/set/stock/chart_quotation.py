@@ -13,6 +13,11 @@ from settfex.services.set.stock.utils import normalize_symbol
 from settfex.utils.data_fetcher import AsyncDataFetcher, FetcherConfig
 from settfex.utils.parsing import decode_json, validate_or_raise
 
+# The periods SET's chart endpoint was built around. Live 2026-12-02 (ADVANC, fresh session): for a
+# STOCK, '1M' and '1Y' answer 200 while '3Y', '5Y' and 'MAX' answer HTTP 400 (FetchError) -- so
+# '1Y' is the deepest history: one point per trading day (~241), price = the daily close, plus
+# daily volume and value, no open/high/low. '5D', '3M', '6M' and the INDEX endpoint's long periods
+# were not tested. The long values stay in the type (narrowing it is an API change).
 PeriodType = Literal["1D", "5D", "1M", "3M", "6M", "1Y", "3Y", "5Y", "MAX"]
 
 # SET trades in Asia/Bangkok; quotation timestamps are tz-aware (+07:00) while ``as_of`` inputs may
@@ -154,7 +159,7 @@ class ChartQuotationService:
 
         Args:
             symbol: Stock symbol (e.g., "CPALL", "PTT", "kbank")
-            period: Time period — one of '1D','5D','1M','3M','6M','1Y','3Y','5Y','MAX'
+            period: Time period — one of PeriodType ('3Y'/'5Y'/'MAX' → HTTP 400)
             accumulated: Whether to return accumulated volume/value (default: False)
 
         Returns:
@@ -217,7 +222,7 @@ class ChartQuotationService:
 
         Args:
             symbol: Stock symbol (e.g., "CPALL", "PTT", "kbank")
-            period: Time period — one of '1D','5D','1M','3M','6M','1Y','3Y','5Y','MAX'
+            period: Time period — one of PeriodType ('3Y'/'5Y'/'MAX' → HTTP 400)
             accumulated: Whether to return accumulated volume/value (default: False)
 
         Returns:
@@ -271,7 +276,7 @@ async def get_chart_quotation(
 
     Args:
         symbol: Stock symbol (e.g., "CPALL", "PTT", "kbank")
-        period: Time period — one of '1D','5D','1M','3M','6M','1Y','3Y','5Y','MAX'
+        period: Time period — one of PeriodType ('3Y'/'5Y'/'MAX' → HTTP 400)
         accumulated: Whether to return accumulated volume/value (default: False)
         config: Optional fetcher configuration
 
@@ -304,7 +309,7 @@ async def get_latest_price(
 
     Args:
         symbol: Stock symbol (e.g., "CPALL", "PTT", "JAS-W4"). Hyphens are preserved.
-        period: Time period — one of '1D','5D','1M','3M','6M','1Y','3Y','5Y','MAX' (default '1D').
+        period: Time period — one of PeriodType ('3Y'/'5Y'/'MAX' → HTTP 400) (default '1D').
         accumulated: Whether to return accumulated volume/value (default: False).
         as_of: Reference instant. A naive value is treated as Asia/Bangkok local time; an aware
             value is converted. Defaults to "now" in Asia/Bangkok.
