@@ -5,7 +5,7 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from loguru import logger
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from settfex.exceptions import InvalidSymbolError, raise_for_status
 from settfex.services.set.constants import SET_BASE_URL, SET_STOCK_CHART_QUOTATION_ENDPOINT
@@ -78,6 +78,18 @@ class ChartQuotation(BaseModel):
     )
 
     model_config = ConfigDict(populate_by_name=True)
+
+    @field_validator("intermissions", "quotations", mode="before")
+    @classmethod
+    def _null_list_is_empty(cls, value: Any) -> Any:
+        """A ``null`` list is an empty one (2.0.1).
+
+        SET answers the daily periods with ``"intermissions": null`` (live, ADVANC ``1Y``,
+        2026-12-02), which made the typed ``get_chart_quotation(period="1Y")`` raise
+        ``ResponseParseError`` while the raw call worked. A missing key already defaulted to
+        ``[]``; ``null`` now means the same.
+        """
+        return [] if value is None else value
 
     def get_latest_quotation(self, as_of: datetime | None = None) -> Quotation | None:
         """Return the most recent quotation that has actual trade data at or before ``as_of``.
