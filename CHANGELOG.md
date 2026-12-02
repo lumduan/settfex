@@ -82,6 +82,8 @@ use and compare the fields you read. That is how the verification above was done
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-02
+
 **settfex 2.0: a Depositary Receipt's price comes from SET only.**
 - The DR "indicative price" service is removed, at the data owner's request. It priced DRs from
   a third-party chart scanner (TradingView).
