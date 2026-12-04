@@ -44,7 +44,8 @@ The project runs several automated checks:
   `main` and weekly.
 - **Required checks:** `main` accepts changes only through pull requests whose CI passes on
   every supported Python. GitHub Actions must be pinned to commit SHAs (a repository setting),
-  and only repository admins can create, move or delete `v*` release tags.
+  and only repository admins can create, move or delete `v*` release tags. Branches are locked
+  the same way: only admins and Dependabot can push them.
 - **Hardened workflows**:
   - every GitHub Action is pinned to a commit SHA;
   - the release workflow grants repository write access only to the one job that needs it;
