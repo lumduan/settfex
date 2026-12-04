@@ -600,6 +600,19 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
     - **only admins can create, move or delete `v*` tags** (ruleset "Protect release tags",
       2026-12-04). Write collaborators could otherwise start a release, or re-point a tag that
       unlocked consumers follow;
+    - **only admins and Dependabot can create, update or delete ANY branch** (ruleset "Branches:
+      admin and Dependabot only", 2026-12-04; bypass = admin role + the Dependabot app, id 29110):
+      - a repo owned by a personal account has no Read role (its collaborators always get write;
+        the API ignores `permission` there), so this ruleset is what makes a collaborator
+        read-only for code;
+      - **if Dependabot PRs ever fail to push or rebase, check this bypass first**;
+      - **it covers `main` too, so a merge needs `gh pr merge --admin`** (a plain merge answers "the
+        base branch policy prohibits the merge"). That is deliberate: it also stops a collaborator
+        merging his own PR from a fork. `--admin` passes only this ruleset; "Protect Main Branch"
+        has NO bypass (`current_user_can_bypass=never`), so PR + required checks still apply. Wait
+        for green before every merge;
+      - write collaborators can still edit issues, labels, the wiki and GitHub Releases (text and
+        assets). Consumers install by tag, not from Release assets;
     - CodeQL default setup (Python and Actions) runs on PRs, on pushes to main and weekly.
   - **Run both linters after any workflow edit.** For actionlint
     (`uvx --from actionlint-py actionlint`), the `thailand` runner label is a known custom-label

@@ -15,7 +15,8 @@ no workflow and no script runs `twine`. The releases that are already on PyPI (u
 not touched by this. Consumers install from the repository by git tag.
 
 **Only repository admins can create, move or delete `v*` tags** (repository ruleset "Protect
-release tags", 2026-12-04). A tag starts a release, and consumers pin tags, so a moved tag would
+release tags", 2026-12-04). Branches are locked the same way: only admins and Dependabot can
+create, update or delete one (ruleset "Branches: admin and Dependabot only"). A tag starts a release, and consumers pin tags, so a moved tag would
 change what an unlocked install fetches.
 
 ## Cut a release
@@ -49,8 +50,8 @@ Until 2026-12-04 the tag also published to PyPI through an OIDC Trusted Publishe
 `twine` upload as a break-glass fallback. Both are retired:
 
 - the `publish-pypi` job is gone from `release.yml`;
-- the Trusted Publisher entry on pypi.org (`release.yml` + environment `pypi`) is to be removed
-  by the maintainer;
+- the Trusted Publisher entry on pypi.org (`release.yml` + environment `pypi`) was removed by
+  the maintainer on 2026-12-04;
 - the GitHub environment `pypi` is no longer used by any workflow;
 - the break-glass `twine` upload is withdrawn. Do not use a `PYPI_TOKEN`.
 
