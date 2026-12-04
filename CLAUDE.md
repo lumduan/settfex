@@ -595,8 +595,8 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
   - **Repository settings enforce part of this (2026-12-01):**
     - Actions require full-length SHA pins, so an unpinned `uses:` now **fails to start**
       instead of merely being flagged;
-    - the `pypi` environment deploys only from `v*` tags (➡️ unused since 2026-12-04: nothing
-      publishes to PyPI);
+    - the `pypi` environment deployed only from `v*` tags (➡️ DELETED 2026-12-04, with the
+      maintainer's approval: nothing publishes to PyPI any more);
     - **only admins can create, move or delete `v*` tags** (ruleset "Protect release tags",
       2026-12-04). Write collaborators could otherwise start a release, or re-point a tag that
       unlocked consumers follow;
