@@ -44,13 +44,12 @@ The project runs several automated checks:
   `main` and weekly.
 - **Required checks:** `main` accepts changes only through pull requests whose CI passes on
   every supported Python. GitHub Actions must be pinned to commit SHAs (a repository setting),
-  and PyPI deployments are accepted only from `v*` release tags.
+  and only repository admins can create, move or delete `v*` release tags.
 - **Hardened workflows**:
   - every GitHub Action is pinned to a commit SHA;
-  - the release workflow grants the PyPI OIDC token and repository write access only to the one
-    job that needs each;
-  - PyPI publishing uses Trusted Publishing, so no token is stored, and every release carries
-    PyPI provenance.
+  - the release workflow grants repository write access only to the one job that needs it;
+  - releases are no longer published to PyPI (since 2026-12-04), so the workflow holds no
+    publishing credential at all.
 - **A monthly drift report** (`.github/workflows/dependency-drift.yml`): it checks the CI uv pin
   against uv's own security advisories, which pip-audit cannot see.
 
