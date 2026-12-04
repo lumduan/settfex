@@ -52,7 +52,7 @@ Until 2026-12-04 the tag also published to PyPI through an OIDC Trusted Publishe
 - the `publish-pypi` job is gone from `release.yml`;
 - the Trusted Publisher entry on pypi.org (`release.yml` + environment `pypi`) was removed by
   the maintainer on 2026-12-04;
-- the GitHub environment `pypi` is no longer used by any workflow;
+- the GitHub environment `pypi` was deleted on 2026-12-04 (no workflow used it any more);
 - the break-glass `twine` upload is withdrawn. Do not use a `PYPI_TOKEN`.
 
 The old setup is in this file's git history and in `CHANGELOG.md`.
