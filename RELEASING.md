@@ -1,18 +1,22 @@
 # Releasing settfex
 
-settfex publishes to PyPI through **one canonical path: pushing a `vX.Y.Z` git tag.**
+settfex releases through **one canonical path: pushing a `vX.Y.Z` git tag.**
 
 The tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which:
 
 1. validates the tag matches `pyproject.toml`,
 2. runs the full CI gate (ruff, format, mypy, pytest),
-3. builds the sdist + wheel,
-4. publishes to PyPI via an **OIDC Trusted Publisher** (no API token), and
-5. creates the GitHub Release with the changelog body + built artifacts.
+3. builds the sdist + wheel, and
+4. creates the GitHub Release with the changelog body + built artifacts.
 
-There is intentionally **no second PyPI upload path in the repo** — the workflow is the only
-thing that runs `twine`. Its publish step uses `skip-existing: true`, so re-tagging (or a one-off
-manual rescue) never hard-fails on an already-published file.
+**settfex is no longer published to PyPI** (since 2026-12-04, the maintainer's decision). The
+workflow's PyPI publish job was removed, and there is **no upload path of any kind** in the repo:
+no workflow and no script runs `twine`. The releases that are already on PyPI (up to 2.0.1) are
+not touched by this. Consumers install from the repository by git tag.
+
+**Only repository admins can create, move or delete `v*` tags** (repository ruleset "Protect
+release tags", 2026-12-04). A tag starts a release, and consumers pin tags, so a moved tag would
+change what an unlocked install fetches.
 
 ## Cut a release
 
@@ -39,36 +43,18 @@ manual rescue) never hard-fails on an already-published file.
 > a clean/synced `main`, the CHANGELOG section, and tag uniqueness). It never runs `twine`; it
 > only tags. It is not shipped in the repo because the tag push above is the real interface.
 
-## One-time setup: PyPI Trusted Publisher (required for the OIDC publish)
+## Retired: publishing to PyPI (2026-12-04)
 
-This must be done once on pypi.org or the publish step will fail. On
-<https://pypi.org/manage/project/settfex/settings/publishing/>, add a **GitHub Actions**
-publisher:
+Until 2026-12-04 the tag also published to PyPI through an OIDC Trusted Publisher, with a manual
+`twine` upload as a break-glass fallback. Both are retired:
 
-| Field | Value |
-|---|---|
-| Owner | `lumduan` |
-| Repository | `settfex` |
-| Workflow name | `release.yml` |
-| Environment | `pypi` |
+- the `publish-pypi` job is gone from `release.yml`;
+- the Trusted Publisher entry on pypi.org (`release.yml` + environment `pypi`) is to be removed
+  by the maintainer;
+- the GitHub environment `pypi` is no longer used by any workflow;
+- the break-glass `twine` upload is withdrawn. Do not use a `PYPI_TOKEN`.
 
-Then create the `pypi` environment under **GitHub → Settings → Environments** (it can be empty;
-the workflow references `environment: pypi`).
-
-## Break-glass: manual publish (fallback only)
-
-Use **only** if the tag/CI path is unavailable (e.g. an Actions outage). Requires a
-project-scoped token in a gitignored `.env` (`PYPI_TOKEN=pypi-…`):
-
-```bash
-rm -rf dist
-uv run python -m build
-uv run twine check dist/*
-uv run twine upload dist/* --username __token__ --password "$PYPI_TOKEN"
-```
-
-Prefer the tag-driven path. Because CI uses `skip-existing: true`, a later tag for the same
-version still succeeds and just backfills the GitHub Release.
+The old setup is in this file's git history and in `CHANGELOG.md`.
 
 ## Recommended follow-up
 

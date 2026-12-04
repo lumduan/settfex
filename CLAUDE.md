@@ -8,7 +8,8 @@ Essential context and guidelines for AI assistants working on the settfex projec
 - **SET** (Stock Exchange of Thailand)
 - **TFEX** (Thailand Futures Exchange)
 
-Published on PyPI, targeting Python 3.11+ with modern async patterns.
+Released from its GitHub repository by git tag (**no longer published to PyPI since 2026-12-04**;
+see `RELEASING.md`), targeting Python 3.11+ with modern async patterns.
 
 ## Project Structure
 
@@ -581,20 +582,24 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
   - **Permissions:** `ci.yml`, `pre-commit.yml` and `security.yml` state `contents: read`.
   - **`release.yml` is least privilege:**
     - the workflow token is read-only;
-    - only `publish-pypi` gets `id-token: write`, and only `github-release` gets
-      `contents: write`;
+    - only `github-release` gets `contents: write`. ➡️ Since 2026-12-04 no job has
+      `id-token: write`: the `publish-pypi` job was removed when PyPI publishing stopped;
     - the `ci` job, which runs the whole dev dependency tree, holds neither;
     - the release jobs restore no setup-uv cache (cache poisoning);
     - tag-derived values reach shell through `env:`, never `${{ }}` inside `run:`.
   - **Left on purpose:** zizmor's `superfluous-actions` note. `softprops/action-gh-release` is
     SHA-pinned rather than replaced by `gh release`, because a rewrite of the release step can
     only be tested by a real release.
-  - **Also fixed:** `publish-pypi` listed only `needs: build`, so its environment URL read an
-    undefined `needs.validate`; actionlint found it.
+  - **Also fixed (history; that job is gone since 2026-12-04):** `publish-pypi` listed only
+    `needs: build`, so its environment URL read an undefined `needs.validate`; actionlint found it.
   - **Repository settings enforce part of this (2026-12-01):**
     - Actions require full-length SHA pins, so an unpinned `uses:` now **fails to start**
       instead of merely being flagged;
-    - the `pypi` environment deploys only from `v*` tags;
+    - the `pypi` environment deploys only from `v*` tags (➡️ unused since 2026-12-04: nothing
+      publishes to PyPI);
+    - **only admins can create, move or delete `v*` tags** (ruleset "Protect release tags",
+      2026-12-04). Write collaborators could otherwise start a release, or re-point a tag that
+      unlocked consumers follow;
     - CodeQL default setup (Python and Actions) runs on PRs, on pushes to main and weekly.
   - **Run both linters after any workflow edit.** For actionlint
     (`uvx --from actionlint-py actionlint`), the `thailand` runner label is a known custom-label
