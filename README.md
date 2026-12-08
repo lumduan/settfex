@@ -2,7 +2,6 @@
 
 > Your friendly Python library for fetching Thai stock market data 🇹🇭
 
-[![PyPI version](https://img.shields.io/pypi/v/settfex.svg)](https://pypi.org/project/settfex/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -12,14 +11,20 @@ Every service also exposes flat `get_*()` convenience functions that return type
 
 ## ⚡ Quick Install
 
+settfex is installed from its GitHub repository; it is not published on PyPI. Installing needs
+read access to `lumduan/settfex` over SSH (an SSH key on a collaborator's GitHub account, or a
+read-only deploy key). Pin a release tag, for example `v2.0.1`:
+
 ```bash
-pip install settfex
+uv add "git+ssh://git@github.com/lumduan/settfex.git" --tag v2.0.1
+# or
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git@v2.0.1"
 ```
 
-**Optional**: To run the Jupyter notebook examples, install with:
+**Optional**: To run the Jupyter notebook examples, install the `examples` extra:
 
 ```bash
-pip install settfex[examples]
+pip install "settfex[examples] @ git+ssh://git@github.com/lumduan/settfex.git@v2.0.1"
 ```
 
 This includes pandas, matplotlib, and jupyter notebook support.
@@ -644,7 +649,7 @@ response = await get_earnings_calls()
 for item in response.items[:5]:
     print(item.symbol, item.company_name_clean, item.youtube_url)
 
-# …or straight to a DataFrame (requires: pip install "settfex[dataframe]")
+# …or straight to a DataFrame (requires: pip install "settfex[dataframe] @ git+ssh://git@github.com/lumduan/settfex.git")
 df = await get_earnings_calls_dataframe()
 # columns: stock_name, company_name, earnings_call_date, video_clip_time, youtube_url
 
@@ -652,11 +657,11 @@ df = await get_earnings_calls_dataframe()
 hann = await get_earnings_calls(keyword="HANN")
 
 # Grab the WHOLE archive fast — pages are fetched concurrently, with an optional progress bar
-# (pip install "settfex[progress]"):
+# (pip install "settfex[progress] @ git+ssh://git@github.com/lumduan/settfex.git"):
 from settfex.services.set import get_all_earnings_calls
 everything = await get_all_earnings_calls(progress=True)   # ~9520 records in ~15s (~10x faster)
 
-# Thai subtitles as raw text for AI/LLM use (pip install "settfex[transcript]"):
+# Thai subtitles as raw text for AI/LLM use (pip install "settfex[transcript] @ git+ssh://git@github.com/lumduan/settfex.git"):
 from settfex.services.set import fetch_transcripts, get_earnings_call_transcript
 await fetch_transcripts(hann.items)               # fills item.transcript (Thai) per video
 text = await get_earnings_call_transcript(6319)   # …or one presentation's transcript by id

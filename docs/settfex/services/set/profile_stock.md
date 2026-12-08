@@ -24,7 +24,7 @@ This service fetches detailed company and listing information including:
 ## Installation
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start

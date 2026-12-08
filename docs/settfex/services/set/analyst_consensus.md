@@ -45,9 +45,9 @@ Endpoint: GET https://www.settrade.com/api/set-fund/consensus/stock/overall?lang
 ## Installation
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 # DataFrame helpers need the optional extra:
-pip install "settfex[dataframe]"
+pip install "settfex[dataframe] @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start
@@ -287,7 +287,7 @@ df["last_update_date"] = pd.to_datetime(df["last_update_date"], utc=True)
 | Listed stock nobody covers | HTTP 200, `count == 0`, aggregates all `0.0` | Check **`has_coverage`** before using the aggregates — those zeros are placeholders |
 | Unknown symbol on the summary endpoint | Since 0.26.0, **`SymbolNotFoundError`** when the SET stock list says the symbol is not listed (0.25.0 warned and returned an empty list). Settrade itself answers HTTP 200 with an empty list either way | Catch `NotFoundError` and do not retry; `count == 0` means a listed symbol without coverage |
 | Blocked (HTTP 403) | `FetchError` mentioning bot protection | Usually transient; `SessionManager` re-warms and retries once |
-| `ImportError` from a DataFrame method | pandas is not installed | `pip install "settfex[dataframe]"` |
+| `ImportError` from a DataFrame method | pandas is not installed | `pip install "settfex[dataframe] @ git+ssh://git@github.com/lumduan/settfex.git"` |
 | Empty symbol | `InvalidSymbolError` | Raised before any request is made |
 | Bad `lang` on the summary endpoint | `InvalidLanguageError` | Use `en`/`th` (aliases `english`/`thai` also work) |
 

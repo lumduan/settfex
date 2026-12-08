@@ -24,7 +24,7 @@ async def main():
     for item in response.items:
         print(item.symbol, item.company_name_clean, item.youtube_url)
 
-    # …or straight to a DataFrame (requires: pip install settfex[dataframe])
+    # …or straight to a DataFrame (requires: pip install "settfex[dataframe] @ git+ssh://git@github.com/lumduan/settfex.git")
     df = await get_earnings_calls_dataframe()
     print(df)
 
@@ -117,7 +117,7 @@ items in order. Far faster than one page at a time — fetching all ~9520 record
 
 - **Speed**: `page_size` is **not** capped by the API (a larger page = fewer requests); the
   default is 200. `max_concurrency` bounds simultaneous load (politeness).
-- **Progress**: pass `progress=True` for a `tqdm` bar (`pip install "settfex[progress]"`), or a
+- **Progress**: pass `progress=True` for a `tqdm` bar (`pip install "settfex[progress] @ git+ssh://git@github.com/lumduan/settfex.git"`), or a
   `progress_callback(done, total)` for a dependency-free hook. Both cover the page phase and,
   when `enrich=True`, the enrichment phase.
 
@@ -201,7 +201,7 @@ for item in response.items:
 ### Get Thai transcripts (for AI)
 
 For any earnings call with a YouTube video, fetch its **Thai subtitle text as a plain string** —
-ready to feed to an LLM. Needs the `transcript` extra (`pip install "settfex[transcript]"`).
+ready to feed to an LLM. Needs the `transcript` extra (`pip install "settfex[transcript] @ git+ssh://git@github.com/lumduan/settfex.git"`).
 
 ```python
 from settfex.services.set import (
@@ -229,9 +229,9 @@ text = await get_earnings_call_transcript(6319)   # SCB, YE/2021
 The core service needs none of these; install the extra for the feature you use:
 
 ```bash
-pip install "settfex[dataframe]"    # to_dataframe() / get_earnings_calls_dataframe()  (pandas)
-pip install "settfex[progress]"     # progress=True bars                               (tqdm)
-pip install "settfex[transcript]"   # transcripts                       (youtube-transcript-api)
+pip install "settfex[dataframe] @ git+ssh://git@github.com/lumduan/settfex.git"     # to_dataframe() / get_earnings_calls_dataframe()  (pandas)
+pip install "settfex[progress] @ git+ssh://git@github.com/lumduan/settfex.git"      # progress=True bars                               (tqdm)
+pip install "settfex[transcript] @ git+ssh://git@github.com/lumduan/settfex.git"    # transcripts                       (youtube-transcript-api)
 ```
 
 ## API Endpoints

@@ -13,7 +13,7 @@ Complete, beginner-friendly tutorials for all SET (Stock Exchange of Thailand) s
    ```
 3. **settfex library**:
    ```bash
-   pip install settfex
+   pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
    ```
 
 ### Running the Notebooks
@@ -517,7 +517,7 @@ Each notebook includes professional use cases:
 
 ### "ModuleNotFoundError: No module named 'settfex'"
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ### "This event loop is already running"

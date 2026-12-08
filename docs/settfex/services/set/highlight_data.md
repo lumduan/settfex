@@ -20,7 +20,7 @@ The Stock Highlight Data Service provides async methods to fetch highlight data 
 The service is included with `settfex`:
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start

@@ -18,7 +18,7 @@ The Company Profile Service provides comprehensive company information for indiv
 The service is included with `settfex`:
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start
