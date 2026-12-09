@@ -91,6 +91,16 @@ use and compare the fields you read. That is how the verification above was done
 - Only repository admins can create, move or delete `v*` tags (a repository ruleset), because a
   tag starts a release and consumers pin tags.
 
+### Fixed
+- **Bank of Thailand: a transient gateway failure is retried.** BOT's gateway sometimes answers
+  HTTP 400 with `{"moreInformation": [{"message": "technical error"}]}`.
+  - Live 2026-12-09: the same Statistics `/observations` request went 400, 400, then 200 within a
+    minute. A downstream consumer's boot had hit it and fallen back to a cached rate.
+  - `BotClient.get` now retries exactly that answer up to `FetcherConfig.max_retries` times, the
+    delay doubling from `retry_delay`. Any other 400 still raises at once.
+  - A persistent one raises the same `HTTPStatusError` (status 400) as before, so no handler
+    changes. Only the latency changes.
+
 ## [2.0.1] - 2026-12-02
 
 ### Fixed

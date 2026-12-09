@@ -25,7 +25,7 @@ from settfex.exceptions import (
 from settfex.services.bot import BankOfThailand, BotClient, BotProduct, read_env_file
 from settfex.services.bot.auth import resolve_bot_token
 from settfex.services.bot.client import day_param, default_day_window, period_param
-from settfex.utils.data_fetcher import AsyncDataFetcher, FetchResponse
+from settfex.utils.data_fetcher import AsyncDataFetcher, FetcherConfig, FetchResponse
 from settfex.utils.parsing import ResponseParseError
 
 SECRET = "s3cr3t-token-value"
@@ -179,6 +179,82 @@ class TestTheClient:
             pytest.raises(ResponseParseError),
         ):
             await BotClient("others").get_json("financial-institutions-holidays/")
+
+
+class TestTransientTechnicalError:
+    """BOT's gateway answers a transient back-end failure with HTTP 400 "technical error".
+
+    Live 2026-12-09: the same /observations request went 400, 400, then 200 within a minute. Only
+    that exact body is retried; every other 400 is a real client error and raises at once.
+    """
+
+    TECH = {
+        "httpCode": "400",
+        "httpMessage": "Bad Request",
+        "moreInformation": [{"message": "technical error"}],
+    }
+    OK = {"result": {"api": "x", "data": []}}
+
+    @pytest.mark.asyncio
+    async def test_it_is_retried_and_then_succeeds(self) -> None:
+        calls: list[int] = []
+        answers = [_response(self.TECH, 400), _response(self.TECH, 400), _response(self.OK)]
+
+        async def fetch(self: Any, url: str, **kw: Any) -> FetchResponse:
+            calls.append(1)
+            return answers[len(calls) - 1]
+
+        with (
+            patch.object(AsyncDataFetcher, "fetch", fetch),
+            patch("settfex.services.bot.client.asyncio.sleep") as sleep,
+        ):
+            data = await BotClient("statistics", token=SECRET).get_json("observations/")
+        assert data == self.OK and len(calls) == 3
+        assert [c.args[0] for c in sleep.call_args_list] == [1.0, 2.0]  # retry_delay * 2**n
+
+    @pytest.mark.asyncio
+    async def test_a_persistent_one_is_raised_unchanged_after_the_retries(self) -> None:
+        calls: list[int] = []
+        tech = _response(self.TECH, 400)
+
+        async def fetch(self: Any, url: str, **kw: Any) -> FetchResponse:
+            calls.append(1)
+            return tech
+
+        client = BotClient("statistics", token=SECRET, config=FetcherConfig(max_retries=2))
+        with (
+            patch.object(AsyncDataFetcher, "fetch", fetch),
+            patch("settfex.services.bot.client.asyncio.sleep"),
+            pytest.raises(HTTPStatusError) as excinfo,
+        ):
+            await client.get_json("observations/")
+        assert len(calls) == 3  # one try + max_retries
+        assert excinfo.value.status_code == 400 and "technical error" in str(excinfo.value)
+        assert not isinstance(excinfo.value, BotAccessDeniedError)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"httpCode": "400", "moreInformation": [{"message": "Invalid parameter"}]},
+            {"Message": "The request is invalid."},
+            "not json",
+        ],
+    )
+    async def test_any_other_400_is_not_retried(self, body: Any) -> None:
+        calls: list[int] = []
+
+        async def fetch(self: Any, url: str, **kw: Any) -> FetchResponse:
+            calls.append(1)
+            return _response(body, 400)
+
+        with (
+            patch.object(AsyncDataFetcher, "fetch", fetch),
+            patch("settfex.services.bot.client.asyncio.sleep") as sleep,
+            pytest.raises(HTTPStatusError),
+        ):
+            await BotClient("statistics", token=SECRET).get_json("observations/")
+        assert len(calls) == 1 and sleep.call_count == 0
 
 
 class TestPeriods:
