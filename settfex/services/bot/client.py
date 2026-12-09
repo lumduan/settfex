@@ -7,6 +7,7 @@ it is resolved per request, never kept on the object, never logged and never put
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -139,6 +140,11 @@ class BotClient:
     ) -> FetchResponse:
         """One GET, with the status checked. Returns the response for a 2xx.
 
+        BOT's gateway sometimes answers a transient back-end failure with HTTP 400 and the body
+        ``{"moreInformation": [{"message": "technical error"}]}``. Exactly that answer is retried
+        up to ``config.max_retries`` times, the delay doubling from ``config.retry_delay``; if it
+        persists it is raised like any other 400.
+
         Raises:
             BotTokenMissingError: No token was found (before any request).
             BotAccessDeniedError: HTTP 401/403: the token is not valid for this product.
@@ -147,8 +153,21 @@ class BotClient:
         """
         headers = self._headers()
         url = self._url(path, params)
+        attempts = self.config.max_retries + 1
         async with AsyncDataFetcher(config=self.config) as fetcher:
-            response = await fetcher.fetch(url, headers=headers, decode_text=decode_text)
+            for attempt in range(attempts):
+                response = await fetcher.fetch(url, headers=headers, decode_text=decode_text)
+                if not _is_gateway_technical_error(response) or attempt == attempts - 1:
+                    break
+                # BOT's gateway answers a transient back-end failure with HTTP 400 "technical
+                # error" (live 2026-12-09: the same request went 400, 400, 200 within a minute).
+                # Only that exact body is retried; any other 400 is a real client error.
+                delay = self.config.retry_delay * (2**attempt)
+                logger.warning(
+                    f"BOT {self.product.value} /{path.strip('/')}: HTTP 400 'technical error' "
+                    f"(attempt {attempt + 1}/{attempts}); retrying in {delay:.1f}s"
+                )
+                await asyncio.sleep(delay)
         status = response.status_code
         if status in (401, 403):
             raise BotAccessDeniedError(
@@ -197,6 +216,23 @@ class BotClient:
     async def fetch_raw(self, path: str, params: dict[str, str] | None = None) -> Any:
         """The decoded JSON of any endpoint of this product: the raw escape hatch."""
         return await self.get_json(path, params)
+
+
+def _is_gateway_technical_error(response: FetchResponse) -> bool:
+    """Whether ``response`` is BOT's transient HTTP 400 "technical error", and nothing else."""
+    if response.status_code != 400:
+        return False
+    try:
+        body = decode_json(response.text or "", context="BOT error body")
+    except Exception:  # noqa: BLE001 - not JSON, so not the gateway's technical-error answer
+        return False
+    details = body.get("moreInformation") if isinstance(body, dict) else None
+    if not isinstance(details, list):
+        return False
+    return any(
+        isinstance(d, dict) and str(d.get("message", "")).strip().lower() == "technical error"
+        for d in details
+    )
 
 
 def _api_message(response: FetchResponse) -> str:
