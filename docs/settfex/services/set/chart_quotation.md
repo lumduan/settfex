@@ -36,7 +36,7 @@ Endpoint: `GET /api/set/stock/{symbol}/chart-quotation?period=1D&accumulated=fal
 ## Installation
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start

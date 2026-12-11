@@ -16,9 +16,9 @@ NVDR (Non-Voting Depository Receipt) shares are depository receipts that carry t
 The NVDR Holder Service is part of the `settfex` package:
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 # or
-uv add settfex
+uv add "git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start

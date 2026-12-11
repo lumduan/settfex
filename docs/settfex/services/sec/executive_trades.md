@@ -214,7 +214,7 @@ How the enrichment behaves:
   - Dates are dd/mm/B.E.
   - `with_details=True` adds `ถือก่อน` (held before), `ถือหลัง` (held after), `ราคาเฉลี่ย` (average
     price, full precision) and `ทำรายการผ่าน` (traded through).
-- `to_dataframe()` (needs `pip install settfex[dataframe]`) gives one row per listing row, with the
+- `to_dataframe()` (needs `pip install "settfex[dataframe] @ git+ssh://git@github.com/lumduan/settfex.git"`) gives one row per listing row, with the
   detail columns. Prices are floats there; the models keep `Decimal`.
 - The container slices like a list and serializes: `revoked_count`, `duplicate_count`,
   `unknown_labels` and `detail_unmatched` are computed fields, so they survive `model_dump()`.
