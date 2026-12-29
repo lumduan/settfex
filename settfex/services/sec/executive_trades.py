@@ -177,6 +177,34 @@ _HEADERS: dict[str, list[str]] = {
         "จำนวน",
         "ราคา",
         "วิธีการได้มา/จำหน่าย",
+        "รายละเอียด",
+        "หมายเหตุการเผยแพร่",
+    ],
+    "en": [
+        "Name of Company",
+        "Name of Management",
+        "Relationship to Management",
+        "Types of Securities",
+        "Transaction Date",
+        "Amount",
+        "Average Price (baht)",
+        "The methods of Acquisition/Disposition",
+        "Link",
+        "Public Remark",
+    ],
+}
+# SEC split the last column into "รายละเอียด"/"Link" + a separate remark column
+# (observed 2026-12); older captures still carry the single remark column.
+_LEGACY_HEADERS: dict[str, list[str]] = {
+    "th": [
+        "ชื่อบริษัท",
+        "ชื่อผู้บริหาร",
+        "ความสัมพันธ์ *",
+        "ประเภทหลักทรัพย์",
+        "วันที่ได้มา/จำหน่าย",
+        "จำนวน",
+        "ราคา",
+        "วิธีการได้มา/จำหน่าย",
         "หมายเหตุ",
     ],
     "en": [
@@ -191,7 +219,7 @@ _HEADERS: dict[str, list[str]] = {
         "Remark",
     ],
 }
-_RAW_KEYS = (
+_LEGACY_RAW_KEYS = (
     "company",
     "reporter_name",
     "relationship",
@@ -202,8 +230,20 @@ _RAW_KEYS = (
     "method",
     "remark",
 )
+_RAW_KEYS = (
+    "company",
+    "reporter_name",
+    "relationship",
+    "security_type",
+    "transaction_date",
+    "quantity",
+    "price",
+    "method",
+    "link",
+    "remark",
+)
 _QUANTITY = re.compile(r"\d{1,3}(?:,\d{3})*")
-_PRICE = re.compile(r"\d{1,3}(?:,\d{3})*\.\d{2}")
+_PRICE = re.compile(r"\d{1,3}(?:,\d{3})*\.\d+")  # SEC now emits 3dp avg prices (2026-12)
 _DECIMAL = re.compile(r"\d{1,3}(?:,\d{3})*(?:\.\d+)?")
 _BLANK_ID = re.compile(r"(?:CTRL|TEMP)_[PC]_")
 _BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
@@ -768,12 +808,18 @@ def _parse_listing(html: str, url: str, lang: Language) -> tuple[int, list[dict[
         )
     if parser.nested_table:
         raise ParseError(f"Form 59 result table contains a nested table: {url}", url=url)
-    if parser.headers != _HEADERS[lang]:
+    if parser.headers == _HEADERS[lang]:
+        keys: tuple[str, ...] = _RAW_KEYS
+    elif parser.headers == _LEGACY_HEADERS[lang]:
+        keys = _LEGACY_RAW_KEYS
+    else:
         raise ParseError(
-            f"Unknown Form 59 column layout {parser.headers!r}; expected {_HEADERS[lang]!r}: {url}",
+            f"Unknown Form 59 column layout {parser.headers!r}; expected "
+            f"{_HEADERS[lang]!r} or {_LEGACY_HEADERS[lang]!r}: {url}",
             url=url,
             unknown_sections=parser.headers,
         )
+    ncols = len(keys)
     heading = _norm(parser.heading)
     _, reported = split_section_count(heading)
     if reported is None:
@@ -782,16 +828,16 @@ def _parse_listing(html: str, url: str, lang: Language) -> tuple[int, list[dict[
     rows: list[dict[str, str]] = []
     placeholders = 0
     for cells in parser.rows:
-        if len(cells) == 1 and cells[0].colspan >= len(_HEADERS[lang]):
+        if len(cells) == 1 and cells[0].colspan >= ncols:
             placeholders += 1  # "ไม่พบข้อมูล" (no data): the site's empty-result row
             continue
-        if len(cells) != len(_HEADERS[lang]):
+        if len(cells) != ncols:
             raise ParseError(
-                f"Form 59 row has {len(cells)} cells, expected {len(_HEADERS[lang])}: {url}",
+                f"Form 59 row has {len(cells)} cells, expected {ncols}: {url}",
                 url=url,
                 rows_parsed=len(rows),
             )
-        rows.append(_raw_row(cells))
+        rows.append(_raw_row(cells, keys))
 
     if placeholders and (rows or reported):
         raise ParseError(
@@ -809,8 +855,8 @@ def _parse_listing(html: str, url: str, lang: Language) -> tuple[int, list[dict[
     return reported, rows
 
 
-def _raw_row(cells: list[_Cell]) -> dict[str, str]:
-    raw = {key: _norm(cell.plain + cell.struck) for key, cell in zip(_RAW_KEYS, cells, strict=True)}
+def _raw_row(cells: list[_Cell], keys: tuple[str, ...]) -> dict[str, str]:
+    raw = {key: _norm(cell.plain + cell.struck) for key, cell in zip(keys, cells, strict=True)}
     qty = cells[5]
     struck = _norm(qty.struck)
     raw["quantity"] = struck if struck else _norm(qty.plain)
