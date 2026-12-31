@@ -553,6 +553,118 @@ class TestGetExecutiveTrades:
 
 
 # ==================================================================================================
+# The ten-column layout (live since between 2026-10-07 and 2026-12-29)
+# ==================================================================================================
+
+
+class TestTenColumnLayout:
+    """The SEC renamed column 9, added a tenth, and shows 3 dp prices on rows that link a report."""
+
+    # CREDIT revoked these two filings between the captures, so their copies became originals.
+    REVOKED_SINCE = {"165109_2_1": "165233_2_1", "165110_2_1": "165233_2_2"}
+
+    def test_the_same_trades_read_the_same_apart_from_price_precision(self) -> None:
+        """Captured in October (9 columns) and on 2026-12-31 (10): only the price got finer."""
+        old, new = by_tid(parse("th_sep_pairs.html")), by_tid(parse("th_10col_sep_pairs.html"))
+        assert len(new) == 56 and new.keys() < old.keys()
+        refined = 0
+        for trans_id, row in new.items():
+            assert row.is_revoked is (trans_id in self.REVOKED_SINCE)
+            changed = {"price", "is_revoked"}
+            assert row.model_dump(exclude=changed) == old[trans_id].model_dump(exclude=changed)
+            assert row.price is not None and old[trans_id].price is not None
+            assert row.price.as_tuple().exponent == -3
+            assert abs(row.price - old[trans_id].price) <= Decimal("0.005")
+            refined += row.price != old[trans_id].price
+        assert refined > 0
+
+    @pytest.mark.asyncio
+    async def test_every_row_still_links_to_its_report(self) -> None:
+        """Matching at a fixed 2 dp would leave each refined price without its detail, silently."""
+        sec = FakeSec("th_10col_sep_pairs.html", details=details(*PAIR_BATCHES))
+        with sec.patch():
+            result = await get_executive_trades(received_date="2026-10-01", with_details=True)
+        assert len(result) == 56 and result.detail_unmatched == 0
+        now_originals = {*self.REVOKED_SINCE, *self.REVOKED_SINCE.values()}
+        for t in result:
+            tid = t.trans_id or ""
+            expected = ORIGINAL if tid in now_originals else WITH_DETAILS.get(tid, ORIGINAL)
+            assert (t.duplicate_of, t.duplicate_basis, t.holding_conflict) == expected, t.trans_id
+        assert any(
+            t.detail is not None and t.price != t.detail.avg_price.quantize(Decimal("0.01"))
+            for t in result
+        )
+
+    @pytest.mark.parametrize(
+        ("listing", "detail", "matches"),
+        [
+            ("8.733", "8.7333", True),
+            ("8.73", "8.7333", True),  # an older page
+            ("20.940", "20.94", True),
+            ("0.982", "0.9825", True),  # half-even; half-up gives 0.983
+            ("0.983", "0.9825", True),
+            ("8.734", "8.7333", False),
+            ("8.730", "8.7333", False),  # 3 dp shown, so 2 dp agreement is not enough
+        ],
+    )
+    def test_prices_match_at_the_precision_shown(
+        self, listing: str, detail: str, matches: bool
+    ) -> None:
+        assert et._price_matches(Decimal(listing), Decimal(detail)) is matches
+
+    def test_english_page_and_the_empty_page(self) -> None:
+        en = parse("en_10col_202612.html", "en")
+        assert len(en) == 14 and sum(t.is_revoked for t in en) == 2
+        assert all(t.side != "other" and t.remark is None and t.batch_no for t in en)
+        assert et._parse_listing(page("th_10col_empty.html"), "u", "th") == (0, [])
+
+    def test_an_older_filings_remark_is_still_in_column_nine(self) -> None:
+        """The header above it now reads รายละเอียด (details), and column 10 is blank."""
+        rows = parse("th_10col_txn_20180618.html")
+        remarks = {t.symbol: t.remark for t in rows if t.remark}
+        assert remarks["GREEN"] == "แก้ไขข้อมูล" and len(remarks) == 4  # TMT has two
+        assert sum(t.remark is not None for t in rows) == 5
+        assert all(t.public_remark is None for t in rows)
+        green = next(t for t in rows if t.symbol == "GREEN")
+        assert green.price == Decimal("1.02") and green.price.as_tuple().exponent == -2
+
+    def test_text_in_the_new_column_is_kept_apart(self) -> None:
+        html = page("th_10col_txn_20180618.html").replace(
+            'แก้ไขข้อมูล<BR></td><td class="RgCol_Left">&nbsp;',
+            'แก้ไขข้อมูล<BR></td><td class="RgCol_Left">เผยแพร่ล่าช้า',
+            1,
+        )
+        _, raw = et._parse_listing(html, "u", "th")
+        row = next(t for t in map(et._trade_from_raw, raw) if t.symbol == "GREEN")
+        assert (row.remark, row.public_remark) == ("แก้ไขข้อมูล", "เผยแพร่ล่าช้า")
+
+    def test_the_raw_keys_do_not_depend_on_the_layout(self) -> None:
+        _, old = et._parse_listing(page("th_sep_pairs.html"), "u", "th")
+        _, new = et._parse_listing(page("th_10col_sep_pairs.html"), "u", "th")
+        assert old[0].keys() == new[0].keys()
+        assert old[0]["remark"] == new[0]["remark"] == "Link" and old[0]["public_remark"] == ""
+
+    def test_a_merged_away_company_with_an_empty_symbol(self) -> None:
+        """GULF Energy read "(GULF)" on 2026-10-07 and "()" on 2026-12-31. It must not raise."""
+        rows = [t for t in parse("th_10col_txn_20180618.html") if t.symbol == ""]
+        assert len(rows) == 1 and rows[0].company_name.startswith("กัลฟ์ เอ็นเนอร์จี ดีเวลลอปเมนท์")
+        assert "| กัลฟ์ เอ็นเนอร์จี" in _list(rows).to_table()
+
+    def test_two_companies_without_a_symbol_are_never_one_trade(self) -> None:
+        a = _trade(symbol="", company_name="A ()", trans_id="1", reporter_id="R1", executor_id="X")
+        b = _trade(symbol="", company_name="B ()", trans_id="2", reporter_id="R2", executor_id="X")
+        c = _trade(symbol="", company_name="A ()", trans_id="3", reporter_id="R3", executor_id="X")
+        et._mark_duplicates([a, b, c])
+        assert (b.duplicate_of, c.duplicate_of) == (None, "1")
+
+    def test_a_reordered_layout_is_still_refused(self) -> None:
+        html = page("th_10col_sep_pairs.html")
+        swapped = html.replace(">รายละเอียด<", ">@<").replace(">หมายเหตุการเผยแพร่<", ">รายละเอียด<")
+        with pytest.raises(ParseError, match="Unknown Form 59 column layout"):
+            et._parse_listing(swapped.replace(">@<", ">หมายเหตุการเผยแพร่<"), "u", "th")
+
+
+# ==================================================================================================
 # Detail reports
 # ==================================================================================================
 

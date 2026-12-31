@@ -35,7 +35,7 @@ report = await get_executive_trade_report("592001352610")           # one report
    (one request per report, at most 100), or call `get_executive_trade_report(row.batch_no)` for a
    single row. Then read `row.detail`, and check `result.detail_failures` is empty.
 6. **State your caveats.**
-   - `price` is rounded to 2 dp; `detail.avg_price` is exact.
+   - `price` is rounded (3 dp, or 2 dp on older filings); `detail.avg_price` is exact.
    - `holding_conflict is None` means unknown.
    - A trade one reporter filed twice is counted twice (see the overcount note below).
 
@@ -154,14 +154,15 @@ parsed, or `ParseError` is raised. A short page cannot pass as a complete one.
 
 | Field | Notes |
 |---|---|
-| `price` | the listing's price, **rounded to 2 dp** (`8.73` for a filed `8.7333`); `None` where the page shows `-` (transfers, and some buys and sells). Prefer `detail.avg_price` |
+| `price` | the listing's price, **rounded**: to 3 dp on rows that link a report (`8.733` for a filed `8.7333`; 2 dp until late 2026), to 2 dp on older rows that do not; `None` where the page shows `-` (transfers, and some buys and sells). Prefer `detail.avg_price` |
 | `quantity` | an int; `0` occurs (10 rows in the history). For a revoked row, the struck figure |
 | `transaction_date` | `None` for an empty cell (30 rows in the history) |
 | `method`, `security_type` | verbatim labels; the vocabulary is open (10 Thai methods in the history) |
 | `side` | `buy` / `sell` / `transfer_in` / `transfer_out` / `other`; unmapped labels are `other` and counted on `unknown_labels` |
 | `batch_no`, `trans_id`, `report_url` | from the row's link; `None` for the 19% of the history (mostly before 2016) with no link |
-| `remark` | text in the remark column other than the link, e.g. `แก้ไขข้อมูล` (data corrected) |
-| `symbol` | the company cell's `(SYMBOL)` suffix, verbatim, so `BANPU ยุติ` (BANPU, deactivated after a merger) survives |
+| `remark` | the filer's remark, shown where the report link would be on older filings, e.g. `แก้ไขข้อมูล` (data corrected) |
+| `public_remark` | text of the `หมายเหตุการเผยแพร่` / `Public Remark` column the SEC added in late 2026; `None` when empty, as every row was when it appeared |
+| `symbol` | the company cell's `(SYMBOL)` suffix, verbatim, so `BANPU ยุติ` (BANPU, deactivated after a merger) survives. `""` where the SEC shows an empty `()`, as it now does for GULF Energy (merged away): read `company_name` |
 
 A cell the parser does not recognise raises; nothing is coerced. That covers a bracketed amount
 (never seen in 91,245 rows), a non-numeric price, an impossible date, an unknown column layout and

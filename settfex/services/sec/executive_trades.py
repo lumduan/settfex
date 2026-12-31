@@ -167,7 +167,8 @@ _KNOWN_SECURITY_TYPES: frozenset[str] = frozenset(
 _SELF_LABELS = frozenset({"ผู้รายงาน", "ผู้จัดทำ", "Reporter"})
 
 # The listing's column headers, per language, in page order. Anything else is a layout change.
-_HEADERS: dict[str, list[str]] = {
+# The first eight are common to both layouts the SEC has served.
+_COMMON_HEADERS: dict[str, list[str]] = {
     "th": [
         "ชื่อบริษัท",
         "ชื่อผู้บริหาร",
@@ -177,7 +178,6 @@ _HEADERS: dict[str, list[str]] = {
         "จำนวน",
         "ราคา",
         "วิธีการได้มา/จำหน่าย",
-        "หมายเหตุ",
     ],
     "en": [
         "Name of Company",
@@ -188,8 +188,15 @@ _HEADERS: dict[str, list[str]] = {
         "Amount",
         "Average Price (baht)",
         "The methods of Acquisition/Disposition",
-        "Remark",
     ],
+}
+# Column 9 holds the report link, or, on older filings without one, the filer's remark. The SEC
+# renamed it between 2026-10-07 and 2026-12-29 (หมายเหตุ -> รายละเอียด, Remark -> Link) and added a
+# tenth column. Its CONTENT did not move: "แก้ไขข้อมูล" on a 2018 row is still in column 9, so it
+# keeps the key ``remark`` whatever the header says, and the new column has its own key.
+_LAST_HEADERS: dict[str, tuple[list[str], ...]] = {
+    "th": (["รายละเอียด", "หมายเหตุการเผยแพร่"], ["หมายเหตุ"]),
+    "en": (["Link", "Public Remark"], ["Remark"]),
 }
 _RAW_KEYS = (
     "company",
@@ -201,9 +208,12 @@ _RAW_KEYS = (
     "price",
     "method",
     "remark",
+    "public_remark",
 )
 _QUANTITY = re.compile(r"\d{1,3}(?:,\d{3})*")
-_PRICE = re.compile(r"\d{1,3}(?:,\d{3})*\.\d{2}")
+# Since 2026-12 the page shows 3 dp on rows that link a report and 2 dp on older rows that do not;
+# before that, 2 dp throughout.
+_PRICE = re.compile(r"\d{1,3}(?:,\d{3})*\.\d{2,3}")
 _DECIMAL = re.compile(r"\d{1,3}(?:,\d{3})*(?:\.\d+)?")
 _BLANK_ID = re.compile(r"(?:CTRL|TEMP)_[PC]_")
 _BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
@@ -322,7 +332,9 @@ class ExecutiveTrade(BaseModel):
 
     symbol: str = Field(
         description="Trading symbol from the '(SYMBOL)' suffix of the company cell. Verbatim, so "
-        "historic oddities survive, e.g. 'BANPU ยุติ' (BANPU, deactivated after a merger)."
+        "historic oddities survive, e.g. 'BANPU ยุติ' (BANPU, deactivated after a merger). '' when "
+        "the SEC shows an empty '()', as it does since late 2026 for GULF Energy, merged away; "
+        "``company_name`` still names it."
     )
     company_name: str = Field(description="The company cell verbatim, symbol suffix included.")
     reporter_name: str = Field(
@@ -369,8 +381,9 @@ class ExecutiveTrade(BaseModel):
         description="Units. For a revoked row, the struck-through figure as filed."
     )
     price: Decimal | None = Field(
-        description="Average price as the LISTING shows it, ROUNDED TO 2 dp (e.g. 8.73 for a filed "
-        "8.7333). Prefer detail.avg_price when present. None when the page shows '-'."
+        description="Average price as the LISTING shows it, ROUNDED: to 3 dp since 2026-12 (8.733 "
+        "for a filed 8.7333), to 2 dp on older filings. Prefer detail.avg_price when present. None "
+        "when the page shows '-'."
     )
     is_revoked: bool = Field(
         description="True when the reporter revoked this filing (struck through, 'Revoked by "
@@ -378,8 +391,13 @@ class ExecutiveTrade(BaseModel):
     )
     remark: str | None = Field(
         default=None,
-        description="Text in the remark column other than the link, e.g. 'แก้ไขข้อมูล' (data "
-        "corrected). None when empty.",
+        description="The filer's remark, shown where the report link would be on older filings, "
+        "e.g. 'แก้ไขข้อมูล' (data corrected). None when empty.",
+    )
+    public_remark: str | None = Field(
+        default=None,
+        description="Text of the 'หมายเหตุการเผยแพร่' / 'Public Remark' column the SEC added in "
+        "late 2026. None when empty, which every row was when it appeared.",
     )
     batch_no: str | None = Field(
         description="BatchNo from the link: the report this row belongs to. None without a link."
@@ -543,7 +561,7 @@ class ExecutiveTradeList(BaseModel):
         lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
         for t in rows:
             cells = [
-                t.symbol,
+                t.symbol or t.company_name,
                 t.reporter_name + ("**" if _traded_by_other(t) else ""),
                 t.method,
                 f"{t.quantity:,}",
@@ -768,12 +786,14 @@ def _parse_listing(html: str, url: str, lang: Language) -> tuple[int, list[dict[
         )
     if parser.nested_table:
         raise ParseError(f"Form 59 result table contains a nested table: {url}", url=url)
-    if parser.headers != _HEADERS[lang]:
+    layouts = [_COMMON_HEADERS[lang] + last for last in _LAST_HEADERS[lang]]
+    if parser.headers not in layouts:
         raise ParseError(
-            f"Unknown Form 59 column layout {parser.headers!r}; expected {_HEADERS[lang]!r}: {url}",
+            f"Unknown Form 59 column layout {parser.headers!r}; expected {layouts[0]!r}: {url}",
             url=url,
             unknown_sections=parser.headers,
         )
+    width = len(parser.headers)
     heading = _norm(parser.heading)
     _, reported = split_section_count(heading)
     if reported is None:
@@ -782,12 +802,12 @@ def _parse_listing(html: str, url: str, lang: Language) -> tuple[int, list[dict[
     rows: list[dict[str, str]] = []
     placeholders = 0
     for cells in parser.rows:
-        if len(cells) == 1 and cells[0].colspan >= len(_HEADERS[lang]):
+        if len(cells) == 1 and cells[0].colspan >= width:
             placeholders += 1  # "ไม่พบข้อมูล" (no data): the site's empty-result row
             continue
-        if len(cells) != len(_HEADERS[lang]):
+        if len(cells) != width:
             raise ParseError(
-                f"Form 59 row has {len(cells)} cells, expected {len(_HEADERS[lang])}: {url}",
+                f"Form 59 row has {len(cells)} cells, expected {width}: {url}",
                 url=url,
                 rows_parsed=len(rows),
             )
@@ -810,7 +830,8 @@ def _parse_listing(html: str, url: str, lang: Language) -> tuple[int, list[dict[
 
 
 def _raw_row(cells: list[_Cell]) -> dict[str, str]:
-    raw = {key: _norm(cell.plain + cell.struck) for key, cell in zip(_RAW_KEYS, cells, strict=True)}
+    raw = dict.fromkeys(_RAW_KEYS, "")  # the older layout has no public_remark column
+    raw.update((key, _norm(c.plain + c.struck)) for key, c in zip(_RAW_KEYS, cells, strict=False))
     qty = cells[5]
     struck = _norm(qty.struck)
     raw["quantity"] = struck if struck else _norm(qty.plain)
@@ -890,7 +911,7 @@ def _trade_from_raw(
     raw: dict[str, str], *, url: str | None = None, received_date: date | None = None
 ) -> ExecutiveTrade:
     _, symbol = _split_last_group(raw["company"])
-    if not symbol:
+    if symbol is None:  # "()" is a real answer, "" (see the field); no group at all is not
         raise ParseError(f"Form 59 company cell has no (SYMBOL): {raw['company']!r}", url=url)
     relationship, executor_name = _split_last_group(raw["relationship"])
     revoked = raw.get("revoked") == "true"
@@ -924,6 +945,7 @@ def _trade_from_raw(
         price=None if price == "-" else _strict_decimal(price, "price", url, listing=True),
         is_revoked=revoked,
         remark=None if remark in ("", "Link") else remark,
+        public_remark=raw.get("public_remark", "").strip() or None,
         batch_no=raw.get("batchNo", "").strip() or None,
         trans_id=raw.get("transId", "").strip() or None,
         report_url=href.replace(" ", "%20") or None,
@@ -970,11 +992,14 @@ def _mark_duplicates(items: list[ExecutiveTrade]) -> None:
     def tid(t: ExecutiveTrade) -> str:
         return t.trans_id or ""
 
+    def company(t: ExecutiveTrade) -> str:  # two merged-away companies can both have symbol ""
+        return t.symbol or t.company_name
+
     groups: dict[tuple[Any, ...], list[ExecutiveTrade]] = defaultdict(list)
     for t in live:
         if t.detail is not None:
             d = t.detail
-            key = (t.symbol, t.security_type, t.transaction_date, t.quantity)
+            key = (company(t), t.security_type, t.transaction_date, t.quantity)
             groups[(*key, d.holding_before, d.holding_after)].append(t)
     for members in groups.values():
         if len(members) < 2:
@@ -988,7 +1013,7 @@ def _mark_duplicates(items: list[ExecutiveTrade]) -> None:
     by_trade: dict[tuple[Any, ...], list[ExecutiveTrade]] = defaultdict(list)
     for t in sorted(live, key=tid):
         if t.duplicate_of is None and t.executor_id and t.reporter_id:
-            trade = (t.symbol, t.security_type, t.transaction_date, t.quantity, t.price, t.method)
+            trade = (company(t), t.security_type, t.transaction_date, t.quantity, t.price, t.method)
             by_trade[(t.executor_id, *trade)].append(t)
     for members in by_trade.values():
         by_reporter: dict[str, list[ExecutiveTrade]] = defaultdict(list)
@@ -1128,10 +1153,11 @@ def _report_from_raw(report: dict[str, Any], lang: Language) -> ExecutiveTradeRe
 def _price_matches(listing: Decimal | None, detail: Decimal) -> bool:
     if listing is None:  # the listing shows '-' where the detail files 0.00
         return detail == 0
-    cent = Decimal("0.01")
+    # Round to the precision the page shows (quantize takes it from ``listing``): 3 dp since
+    # 2026-12, 2 dp before and on older filings.
     return listing in (
-        detail.quantize(cent, rounding=ROUND_HALF_UP),
-        detail.quantize(cent, rounding=ROUND_HALF_EVEN),
+        detail.quantize(listing, rounding=ROUND_HALF_UP),
+        detail.quantize(listing, rounding=ROUND_HALF_EVEN),
     )
 
 
@@ -1322,8 +1348,9 @@ async def fetch_executive_trades_raw(
 ) -> list[dict[str, str]]:
     """Form 59 listing rows as verbatim strings: the escape hatch below the models.
 
-    Each dict has the nine cells (``company``, ``reporter_name``, ``relationship``,
-    ``security_type``, ``transaction_date``, ``quantity``, ``price``, ``method``, ``remark``), the
+    Each dict has the cells (``company``, ``reporter_name``, ``relationship``, ``security_type``,
+    ``transaction_date``, ``quantity``, ``price``, ``method``, ``remark`` (the text "Link" when
+    the row links a report) and ``public_remark`` (added by the SEC in late 2026)), the
     link's ``href`` and its ``batchNo`` / ``transId`` / ``reporter`` / ``executor`` parameters
     ('' when absent), and ``revoked`` ('true'/'false') with ``quantity_note`` (the text under a
     struck quantity). The stated count is still verified: a short page raises.

@@ -91,7 +91,22 @@ use and compare the fields you read. That is how the verification above was done
 - Only repository admins can create, move or delete `v*` tags (a repository ruleset), because a
   tag starts a release and consumers pin tags.
 
+### Added
+- `ExecutiveTrade.public_remark` (and the raw key `public_remark`): the text of the
+  `หมายเหตุการเผยแพร่` / `Public Remark` column the SEC added to the Form 59 listing. `None` when
+  empty, which it was on every row checked.
+
 ### Fixed
+- **Form 59 (`get_executive_trades`) raised `ParseError` on every query** after the SEC changed the
+  listing page, some time between 2026-10-07 and 2026-12-29. No wrong data was returned: the layout
+  check refused the page. Both layouts are now read. Reported, with a first patch, in PR #236 by
+  tonezzz.
+  - The page has a tenth column, and the ninth was renamed. `remark` keeps its meaning.
+  - `price` now carries 3 decimals on rows that link a report (`8.733` for a filed `8.7333`), 2 on
+    older ones. Details are matched at the precision the page shows.
+  - A company merged away can have an empty symbol: old GULF Energy rows now read `บมจ.()`.
+    `symbol` is `""` for them, and `company_name` still names the company. Before, one such row
+    failed the whole query.
 - **Bank of Thailand: a transient gateway failure is retried.** BOT's gateway sometimes answers
   HTTP 400 with `{"moreInformation": [{"message": "technical error"}]}`.
   - Live 2026-12-09: the same Statistics `/observations` request went 400, 400, then 200 within a

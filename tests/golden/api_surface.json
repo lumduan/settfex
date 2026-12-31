@@ -6176,6 +6176,12 @@
               "annotation": "decimal.Decimal | None",
               "required": true
             },
+            "public_remark": {
+              "alias": null,
+              "annotation": "str | None",
+              "default": "None",
+              "required": false
+            },
             "quantity": {
               "alias": null,
               "annotation": "int",
