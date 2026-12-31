@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
 
       # setup-uv stopped publishing floating major tags at v8 — pin the exact version.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # Pinned for reproducible builds — "latest" silently adopts whatever uv shipped
           # that day. Dependabot does not bump action *inputs*, so bump this by hand.
