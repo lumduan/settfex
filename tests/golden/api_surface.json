@@ -19486,6 +19486,7 @@
         "Any",
         "AsyncDataFetcher",
         "BlockedError",
+        "BlockedStatusError",
         "BotChallengeError",
         "FetchError",
         "FetchResponse",
@@ -19493,7 +19494,8 @@
         "HTTPStatusError",
         "decode_json",
         "looks_like_block_page",
-        "looks_like_bot_challenge"
+        "looks_like_bot_challenge",
+        "looks_like_incapsula_page"
       ],
       "functions": {}
     },
@@ -19728,11 +19730,13 @@
     "settfex.utils.parsing": {
       "all": [
         "BlockedError",
+        "BlockedStatusError",
         "BotChallengeError",
         "ResponseParseError",
         "decode_json",
         "looks_like_block_page",
         "looks_like_bot_challenge",
+        "looks_like_incapsula_page",
         "set_cookie_names",
         "validate_list_or_raise",
         "validate_or_raise"
@@ -19816,6 +19820,93 @@
             "settfex.utils.parsing.ResponseParseError",
             "settfex.exceptions.ParseError",
             "settfex.exceptions.UnexpectedPageError",
+            "settfex.exceptions.FetchError",
+            "builtins.ValueError",
+            "builtins.Exception",
+            "builtins.BaseException",
+            "builtins.object"
+          ]
+        },
+        "BlockedStatusError": {
+          "bases": [
+            "settfex.utils.parsing.BlockedError",
+            "settfex.exceptions.HTTPStatusError"
+          ],
+          "kind": "exception",
+          "methods": {
+            "__init__": {
+              "kind": "function",
+              "params": [
+                {
+                  "annotation": "str",
+                  "name": "message",
+                  "param_kind": "POSITIONAL_OR_KEYWORD"
+                },
+                {
+                  "annotation": "str | None",
+                  "default": "None",
+                  "name": "url",
+                  "param_kind": "KEYWORD_ONLY"
+                },
+                {
+                  "annotation": "int | None",
+                  "default": "None",
+                  "name": "status_code",
+                  "param_kind": "KEYWORD_ONLY"
+                },
+                {
+                  "annotation": "str | None",
+                  "default": "None",
+                  "name": "content_type",
+                  "param_kind": "KEYWORD_ONLY"
+                },
+                {
+                  "annotation": "dict[str, str] | None",
+                  "default": "None",
+                  "name": "headers",
+                  "param_kind": "KEYWORD_ONLY"
+                },
+                {
+                  "annotation": "bytes",
+                  "default": "<bytes>",
+                  "name": "body",
+                  "param_kind": "KEYWORD_ONLY"
+                },
+                {
+                  "annotation": "str | None",
+                  "default": "None",
+                  "name": "final_url",
+                  "param_kind": "KEYWORD_ONLY"
+                },
+                {
+                  "annotation": "bool",
+                  "default": "False",
+                  "name": "body_truncated",
+                  "param_kind": "KEYWORD_ONLY"
+                },
+                {
+                  "annotation": "float | None",
+                  "default": "None",
+                  "name": "elapsed_seconds",
+                  "param_kind": "KEYWORD_ONLY"
+                },
+                {
+                  "annotation": "list[str] | None",
+                  "default": "None",
+                  "name": "set_cookie_names",
+                  "param_kind": "KEYWORD_ONLY"
+                }
+              ],
+              "returns": "None"
+            }
+          },
+          "mro": [
+            "settfex.utils.parsing.BlockedStatusError",
+            "settfex.utils.parsing.BlockedError",
+            "settfex.utils.parsing.ResponseParseError",
+            "settfex.exceptions.ParseError",
+            "settfex.exceptions.UnexpectedPageError",
+            "settfex.exceptions.HTTPStatusError",
             "settfex.exceptions.FetchError",
             "builtins.ValueError",
             "builtins.Exception",
@@ -19960,7 +20051,9 @@
       "exports": [
         "Any",
         "BlockedError",
+        "BlockedStatusError",
         "BotChallengeError",
+        "HTTPStatusError",
         "ModelT",
         "ParseError",
         "Protocol",
@@ -19970,6 +20063,7 @@
         "decode_json",
         "looks_like_block_page",
         "looks_like_bot_challenge",
+        "looks_like_incapsula_page",
         "set_cookie_names",
         "validate_list_or_raise",
         "validate_or_raise"
@@ -20003,6 +20097,17 @@
           "returns": "bool"
         },
         "looks_like_bot_challenge": {
+          "kind": "function",
+          "params": [
+            {
+              "annotation": "bytes",
+              "name": "content",
+              "param_kind": "POSITIONAL_OR_KEYWORD"
+            }
+          ],
+          "returns": "bool"
+        },
+        "looks_like_incapsula_page": {
           "kind": "function",
           "params": [
             {
@@ -20354,7 +20459,8 @@
         "WARMUP_URLS",
         "get_global_cache",
         "get_session_for_url",
-        "get_shared_session"
+        "get_shared_session",
+        "looks_like_incapsula_page"
       ],
       "functions": {
         "get_session_for_url": {

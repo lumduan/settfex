@@ -82,21 +82,44 @@ use and compare the fields you read. That is how the verification above was done
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-31
+
 ### Changed
+- **A session refused by SET, TFEX or Settrade now raises `BlockedStatusError`, not a bare
+  "HTTP 403".** It is raised for a 403 or 452 that carries Incapsula's page. **Stop and back off
+  when you catch it.** settfex recognises the page and never solves it.
+  - Handlers written before still catch it: it is an `HTTPStatusError`, a `FetchError` and a
+    `BlockedError`, with the same `status_code`.
+  - Like every `BlockedError` it is also a `ValueError`: catch it before `ValueError` if you treat
+    that as bad input.
+  - Its `symbol` is `None` (the SET stock services used to fill it in); `url` names the request.
+  - `get_holidays()` no longer retries a 403 that carries the page.
 - **settfex is no longer published to PyPI** (2026-12-04, the maintainer's decision). A release is
   now a GitHub Release (sdist + wheel) started by a `vX.Y.Z` tag. The workflow's PyPI publish job
   and the break-glass `twine` path are removed. The releases already on PyPI (up to 2.0.1) are
   not changed by this. Install a release from the repository by tag, e.g.
-  `settfex @ git+ssh://git@github.com/lumduan/settfex.git@v2.0.1`.
+  `settfex @ git+ssh://git@github.com/lumduan/settfex.git@v2.1.0`.
 - Only repository admins can create, move or delete `v*` tags (a repository ruleset), because a
   tag starts a release and consumers pin tags.
 
 ### Added
+- `BlockedStatusError` and `looks_like_incapsula_page()` in `settfex.utils.parsing`.
 - `ExecutiveTrade.public_remark` (and the raw key `public_remark`): the text of the
   `หมายเหตุการเผยแพร่` / `Public Remark` column the SEC added to the Form 59 listing. `None` when
   empty, which it was on every row checked.
 
 ### Fixed
+- **A bot-protection challenge was taken for a successful session warm-up.** On 2026-12-31 SET's
+  homepage answered some sessions with a 212-byte Incapsula challenge under HTTP 200. settfex
+  logged "Session warmed up successfully", cached that session for an hour, and spent 4 requests
+  on each refused call.
+  - The challenge is now recognised and logged as a warning, and the session is not cached.
+  - A cold call that is refused costs 2 requests: the homepage and the request itself, which still
+    goes out because some endpoints answer without the cookies.
+  - The homepage is asked again at most once a minute while it is being challenged.
+  - A stale cached session still gets its one re-warm and retry.
+  - The same page under HTTP 200 on a data request raises `BotChallengeError`; it used to be a JSON
+    parse error.
 - **Form 59 (`get_executive_trades`) raised `ParseError` on every query** after the SEC changed the
   listing page, some time between 2026-10-07 and 2026-12-29. No wrong data was returned: the layout
   check refused the page. Both layouts are now read. Reported, with a first patch, in PR #236 by
