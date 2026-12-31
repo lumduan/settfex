@@ -20,7 +20,7 @@ The Financial Service provides async methods to fetch comprehensive financial st
 The Financial Service is included with `settfex`:
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start

@@ -21,7 +21,7 @@ The Stock List Service provides async methods to fetch the complete list of stoc
 The Stock List Service is included with `settfex`:
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start

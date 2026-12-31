@@ -30,7 +30,7 @@ mai), industry group indices, and sector indices:
 ## Installation
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start

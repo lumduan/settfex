@@ -14,8 +14,8 @@ Known Gotchas list. To cut a release, see [`RELEASING.md`](RELEASING.md).
 ## Start here
 
 ```bash
-pip install settfex                 # core
-pip install "settfex[dataframe]"    # + pandas, for every .to_dataframe() helper
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"               # core
+pip install "settfex[dataframe] @ git+ssh://git@github.com/lumduan/settfex.git"    # + pandas, for every .to_dataframe() helper
 ```
 
 ```python

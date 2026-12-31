@@ -11,8 +11,8 @@ The tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml
 
 **settfex is no longer published to PyPI** (since 2026-12-04, the maintainer's decision). The
 workflow's PyPI publish job was removed, and there is **no upload path of any kind** in the repo:
-no workflow and no script runs `twine`. The releases that are already on PyPI (up to 2.0.1) are
-not touched by this. Consumers install from the repository by git tag.
+no workflow and no script runs `twine`. ➡️ Since 2026-12-08 there are none left: every release was deleted from PyPI (the project name
+stays registered). Consumers install from the repository by git tag.
 
 **Only repository admins can create, move or delete `v*` tags** (repository ruleset "Protect
 release tags", 2026-12-04). Branches are locked the same way: only admins and Dependabot can

@@ -20,7 +20,7 @@ Endpoint: `GET /api/set/stock/{symbol}/latest-historical-trading`
 ## Installation
 
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start

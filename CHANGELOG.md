@@ -82,11 +82,20 @@ use and compare the fields you read. That is how the verification above was done
 
 ## [Unreleased]
 
+### Removed
+- **settfex is no longer available from PyPI.** Every release was deleted from PyPI on
+  2026-12-08. The project name stays registered, so nobody else can publish under it.
+  - Install from the repository by tag, e.g.
+    `pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git@v2.0.1"` or
+    `uv add "git+ssh://git@github.com/lumduan/settfex.git" --tag v2.0.1`.
+  - Installing needs SSH read access to the repository.
+  - README, AGENTS.md, `docs/` and the example notebooks now show the git source everywhere.
+
 ### Changed
 - **settfex is no longer published to PyPI** (2026-12-04, the maintainer's decision). A release is
   now a GitHub Release (sdist + wheel) started by a `vX.Y.Z` tag. The workflow's PyPI publish job
   and the break-glass `twine` path are removed. The releases already on PyPI (up to 2.0.1) are
-  not changed by this. Install a release from the repository by tag, e.g.
+  not changed by this. ➡️ Superseded on 2026-12-08: they were deleted (see **Removed** above). Install a release from the repository by tag, e.g.
   `settfex @ git+ssh://git@github.com/lumduan/settfex.git@v2.0.1`.
 - Only repository admins can create, move or delete `v*` tags (a repository ruleset), because a
   tag starts a release and consumers pin tags.

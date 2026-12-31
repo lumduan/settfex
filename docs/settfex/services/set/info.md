@@ -26,7 +26,7 @@ stocks only.
 ## Installation
 
 ```bash
-uv add settfex
+uv add "git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 ## Quick Start

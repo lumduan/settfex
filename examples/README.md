@@ -56,7 +56,7 @@ Complete tutorial series covering the SET services:
 
 ```bash
 # Install settfex
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 
 # Install Jupyter
 pip install jupyter
@@ -239,7 +239,7 @@ df.to_csv("output.csv", index=False)
 
 **Can't find settfex?**
 ```bash
-pip install settfex
+pip install "settfex @ git+ssh://git@github.com/lumduan/settfex.git"
 ```
 
 **Jupyter not working?**

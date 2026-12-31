@@ -8,8 +8,8 @@ Essential context and guidelines for AI assistants working on the settfex projec
 - **SET** (Stock Exchange of Thailand)
 - **TFEX** (Thailand Futures Exchange)
 
-Released from its GitHub repository by git tag (**no longer published to PyPI since 2026-12-04**;
-see `RELEASING.md`), targeting Python 3.11+ with modern async patterns.
+Released from its GitHub repository by git tag (**no longer published to PyPI since 2026-12-04, and every
+release deleted from it on 2026-12-08**; see `RELEASING.md`), targeting Python 3.11+ with modern async patterns.
 
 ## Project Structure
 
