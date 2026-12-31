@@ -592,7 +592,9 @@ The `AsyncDataFetcher` integrates with `SessionManager` to handle bot detection 
 1. **First Request**: SessionManager warms up by visiting SET homepage (~2-3 seconds)
 2. **Cookie Storage**: Cookies are cached to disk (`~/.settfex/cache/`)
 3. **Subsequent Requests**: Use cached cookies (~100ms) - **25x faster!**
-4. **Auto-Retry**: On HTTP 403/452, SessionManager re-warms and retries automatically
+4. **Auto-Retry**: On HTTP 403/452, SessionManager re-warms and retries once
+5. **Refusal** (2.1.0): a 403/452 that still carries Incapsula's page raises `BlockedStatusError`
+   (a `BlockedError` and an `HTTPStatusError`). Stop and back off
 
 ### Example Usage
 

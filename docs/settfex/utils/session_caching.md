@@ -108,8 +108,18 @@ Request → Use cached session → API call → HTTP 403/452 (bot detected!)
                                         Retry API call
                                              ↓
                                         Return data
+```
 
-Automatic - no manual intervention needed!
+If the homepage itself answers with Incapsula's challenge page (2.1.0), there is no retry:
+
+```
+Request → Warm up → CHALLENGE (HTTP 200, a small page) → not cached
+                                             ↓
+                                        API call, once
+                                             ↓
+                              HTTP 403 with Incapsula's page
+                                             ↓
+                                   BlockedStatusError: stop
 ```
 
 ## Dual-Site Support (SET & TFEX)
@@ -370,7 +380,10 @@ The SessionManager automatically detects bot protection (HTTP 403/452) and:
 2. Warms up a fresh session
 3. Retries the request once
 
-No manual intervention needed!
+That fixes an expired cookie. It cannot fix a refusal, so since 2.1.0 a warm-up that draws
+Incapsula's **challenge page** is recognised: it is logged as a warning, not cached, not repeated
+for a minute, and the request is not retried. The service then raises `BlockedStatusError` (a
+`BlockedError` and an `HTTPStatusError`). Stop and back off; settfex never solves a challenge.
 
 ### Thread Safety
 
@@ -412,7 +425,7 @@ If cache operations fail:
    manager = SessionManager(cache_ttl=3600)  # 1 hour
    ```
 
-4. **Let auto-retry handle failures** - Don't catch 403/452 yourself
+4. **Let auto-retry handle an expired cookie**, and stop your loop on `BlockedError`
    ```python
    # Auto-retry enabled by default
    response = await manager.get(url, auto_retry_on_bot_detection=True)
@@ -470,8 +483,9 @@ logger.info("Starting request...")
 ### Bot Detection Despite Cache?
 
 1. Check cache age: May be expired
-2. Try force refresh: `ensure_initialized(force_warmup=True)`
-3. Check SET website status: May have changed protection
+2. `BlockedStatusError`, or the log line "answered the warm-up with a bot-protection challenge":
+   the site is refusing this session. Stop and try much later; forcing a warm-up does not help
+3. Otherwise try a force refresh: `ensure_initialized(force_warmup=True)`
 
 ### Cache Taking Too Much Space?
 

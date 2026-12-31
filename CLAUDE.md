@@ -120,8 +120,9 @@ evidence from that sweep was unusable, and the host stayed hostile long after th
   recognises SEC's BIG-IP page (`<title>Request Rejected</title>` + `Your support ID is:`) on the
   first 2xx that carries it, raises without retrying, and batches (`download_all`) stop sending. The SEC download path also recognises it under a
   **non-2xx** status (0.26.0), and it is an `UnexpectedPageError` carrying the answer. It subclasses `ResponseParseError`, so every older
-  handler still catches it — which also makes it a `ValueError`: catch `BlockedError` first. Only
-  the SEC page is recognised; no SET/Incapsula block page has ever been captured (0.30.1 also
+  handler still catches it — which also makes it a `ValueError`: catch `BlockedError` first.
+  SET's Incapsula page is recognised since 2.1.0 (`BlockedStatusError`; see the Incapsula gotcha
+  below) (0.30.1 also
   recognised ThaiBMA's "automated access is not permitted" page; that service was removed in 1.0.0). **Since 0.28.0
   Akamai Bot Manager's interstitial challenge is recognised too** (`BotChallengeError`, a
   `BlockedError`: needs both `bm-verify` and `/_sec/verify` in a small body). Since 2026-11-11 it
@@ -641,6 +642,23 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
 - **Four BOT Interest Rates tables have been EMPTY since 2024-12-27 and still answer 200:** external interest rates, the spot rate, swap points (each with BOT's remark *"This table has been discontinued"* → `header.is_discontinued`) and THB implied rates (NO such remark, same empty rows). `BotReport.has_values` is the reliable check: placeholder rows still arrive, so `len(report) > 0` is not data. No `get_*` convenience function exists for these four; the service methods remain.
 - **BOT government yields are MONTHLY, and the series search lists DEAD codes first:** "T-Bill & Government Bond Yield" at 1M..20Y exist only as monthly averages (`FMRTINTM00284`.. `00306`, 2024-07 → latest month, published the 10th of the next month). The search returns the discontinued `FMRTINTM00027`-`49` (ended 2025-07) FIRST. Daily short rates: THOR (`FMRTTHORD00003`) and THOR averages 1M/3M/6M (`FMRTTHORAVG{1,3,6}MD0000{4,5,6}`), same-day; BIBOR (Interest Rates). The verified codes are `KNOWN_SERIES`; re-verify `observation_end` before trusting any code, because codes get replaced.
 - **Settrade is a SEPARATE Incapsula cookie domain — and the `Referer` is mandatory:** `www.settrade.com` (the analyst-consensus service) is SET Group's retail portal but a different host from `www.set.or.th`, with its own cookie jar. Proved by a 2×3 warm-URL/referer matrix (live-probed 2026-08-16): a session warmed on `www.set.or.th` → **403**; a warmed settrade session with **no** `Referer` → **403**; a warmed settrade session **plus** any `www.settrade.com` referer → 200. The warm URL need not be symbol-specific and one warmed session serves every symbol, so `SessionManager` gained a third `warmup_site="settrade"` (warms `https://www.settrade.com/th/home`) and `get_session_for_url()` routes by host. **Never let a settrade URL fall through to the SET warmup** — it would 403 every request.
+- **SET can answer the warm-up with a CHALLENGE under HTTP 200, and that is not a warm-up (2.1.0):**
+  - **Observed 2026-12-31** on `www.set.or.th`, at 18:40 and 19:41 ICT: the API answered 403 with an
+    ~880-byte page both times. At 19:41 the homepage was recorded too: HTTP 200 with a 212-byte
+    page. Both pages load `/_Incapsula_Resource`. It is intermittent: other sessions from the same
+    machine worked in the same hour. Cause unknown.
+  - **What was wrong until 2.1.0:** `status_code == 200` counted as success, so the challenged
+    session was cached for an hour and each refused call cost 4 requests.
+  - **The rule:** `looks_like_incapsula_page` = the marker **and** a small HTML body. The marker
+    alone proves nothing, because Incapsula can inject the same script into a genuine page.
+  - **`BlockedStatusError` is a `BlockedError` AND an `HTTPStatusError`** because `fetch_json` raised
+    the latter for the same answer. Only 403/452 are checked: any other status keeps its meaning.
+  - **Two things kept on purpose.** The request still goes out once after a challenged warm-up
+    (the holiday endpoint answers without cookies). A 403 on a session whose warm-up was fine still
+    re-warms once, because an expired cookie draws the same page.
+  - **Never solve it, and never pick a curl_cffi version or a browser target as a way past it.**
+  - The test pages are SYNTHETIC beyond the first 260 characters of the 403 page; replace them when
+    a full capture exists.
 - **`SessionManager.reset_instance()` matches on `"<site>_"`, not the bare site name:** instance keys are `f"{warmup_site}_{browser}"`, so the old bare `startswith(warmup_site)` made `reset_instance("set")` also match `settrade_chrome120` and silently close the Settrade session. Harmless until `settrade` landed (no two earlier site names were prefixes of one another); a test now pins it. Any future site name that extends an existing one has the same hazard.
 - **The analyst-consensus endpoint answers an uncovered symbol with HTTP 500, not 404:** `/api/set-fund/consensus/stock/{sym}/consensus` returns 500 for anything it has no consensus record for — **including valid SET common stocks** (`ABICO`), DRs (`GOOG80`) and warrants (`JAS-W4`). For a **listed** symbol it is therefore raised as a plain `FetchError(status_code=500)`, never `SymbolNotFoundError`: the suggester would emit the absurd "'ABICO' not found — did you mean 'ABICO'?" (the mirror of the DR-profile 404 gotcha above). A genuine server error is indistinguishable, so retry once before concluding a symbol is uncovered. ⚠️ **But a typo gets the same 500, and since 0.25.0 it is told apart:** on a 500, `_is_listed_symbol()` (`list.py`) consults the SET stock list — the in-process one if `get_stock_list()` already ran, otherwise **one** load per event loop (`include_indices=False`, `max_retries=0`; a failure is remembered and answers "unknowable") — and a symbol that is not listed raises `SymbolNotFoundError(status_code=500)` with a real `.suggestion`. Only the per-symbol table is classified; the whole-market summary (which passes `symbol="SET"`) never is. `tests/conftest.py` stubs the lookup to "unknowable" for every unit test, because a test that patches only the consensus fetcher would otherwise send a live SET request.
 - **A listed stock nobody covers returns ZEROS, not nulls:** `TCC`/`MORE`/`PROUD` answer HTTP 200 with `consensuses: []` **and every aggregate row filled with `0.0`** — a 0.0 target price is indistinguishable from a real one. The zeros are kept verbatim (repo convention: record the anomaly, never rewrite the payload); `AnalystConsensus.has_coverage` is the guard, and it is a **computed field** so it survives `model_dump()` into Parquet. The service also logs a warning.

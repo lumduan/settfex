@@ -11,11 +11,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from settfex.exceptions import FetchError, HTTPStatusError
 from settfex.utils.parsing import (
     BlockedError,
+    BlockedStatusError,
     BotChallengeError,
     _page_evidence,
     decode_json,
     looks_like_block_page,
     looks_like_bot_challenge,
+    looks_like_incapsula_page,
 )
 
 # Static default request headers, built once at import and copied per request. Copying a
@@ -115,20 +117,39 @@ class FetchResponse(BaseModel):
         return v
 
 
+#: The statuses Incapsula refuses a request with; the ones SessionManager re-warms on.
+_INCAPSULA_REFUSAL_STATUS = frozenset({403, 452})
+
+
 def _raise_if_blocked(response: FetchResponse) -> None:
-    """Raise :class:`BlockedError` if a 2xx response is actually a bot-protection block page.
+    """Raise :class:`BlockedError` if a response is actually a bot-protection page.
 
     Since 0.28.0 also :class:`BotChallengeError` (a ``BlockedError``) for Akamai Bot Manager's
     interstitial challenge, which arrives as HTTP 200 ``text/html``. It is recognised, never solved.
 
-    Only 2xx: a non-2xx already announces itself through its status, and every service reports it
-    as such (``HTTPStatusError`` via ``fetch_json``, or an explicit status check). Checking it here
-    would only relabel an error that is already visible.
+    Since 2.1.0 Incapsula's page too (SET, TFEX, Settrade): :class:`BotChallengeError` under a
+    2xx, :class:`BlockedStatusError` under a 403/452. That is the one non-2xx checked here, because
+    "HTTP 403" alone hid the one fact that decides what to do next: stop, do not retry.
+
+    Any other non-2xx already announces itself through its status, and every service reports it as
+    such (``HTTPStatusError`` via ``fetch_json``, or an explicit status check).
 
     Reads ``content`` rather than ``text``, so binary fetches (``decode_text=False``, the SEC
     download path) are covered — that path is where the page used to be saved as a document.
     """
-    if not 200 <= response.status_code < 300:
+    is_success = 200 <= response.status_code < 300
+    if (
+        is_success or response.status_code in _INCAPSULA_REFUSAL_STATUS
+    ) and looks_like_incapsula_page(response.content):
+        # Recognised, never solved: the script is not run and the resource is not requested.
+        message = (
+            f"{response.url} was refused by the site's bot protection (Incapsula page, "
+            f"HTTP {response.status_code}). settfex does not solve challenges: stop and back off."
+        )
+        logger.error(message)
+        error_type = BotChallengeError if is_success else BlockedStatusError
+        raise error_type(message, url=response.url, **_page_evidence(response))
+    if not is_success:
         return
     if looks_like_bot_challenge(response.content):
         # Recognised, never solved: the refresh is not followed and the token is not sent.
@@ -365,13 +386,17 @@ class AsyncDataFetcher:
 
         Returns:
             FetchResponse with status, content, and metadata. **A non-2xx status is returned,
-            not raised** — checking it is the caller's job (``fetch_json`` does it for you).
+            not raised** — checking it is the caller's job (``fetch_json`` does it for you). The
+            one exception is a 403/452 carrying Incapsula's page (``BlockedStatusError``, 2.1.0).
 
         Raises:
             BlockedError: A 2xx response turned out to be a bot-protection block page. Raised on
                 the first occurrence and never retried, because retrying deepens the block.
             BotChallengeError: A 2xx response was a bot-management challenge page (Akamai's
-                interstitial; 0.28.0), a ``BlockedError``. Never solved, never retried.
+                interstitial, 0.28.0; Incapsula's, 2.1.0), a ``BlockedError``. Never solved,
+                never retried.
+            BlockedStatusError: A 403/452 carried Incapsula's page (2.1.0). A ``BlockedError`` and
+                an ``HTTPStatusError``. Never retried.
             FetchError: Every attempt failed to complete (connection reset, timeout, ...),
                 chained from the last underlying error.
 
@@ -508,7 +533,8 @@ class AsyncDataFetcher:
                 failing to parse or validate. That protection holds only where a model has a
                 required field, and an HTTP 503 arrived as "validation failed" rather than as a
                 transport error. No settfex service gives a non-2xx the meaning "no data", so
-                raising here is uniformly correct.
+                raising here is uniformly correct. A 403/452 carrying Incapsula's page is the
+                subclass ``BlockedStatusError`` (2.1.0).
             ResponseParseError: If the response body is not valid JSON or contains a
                 NaN/Infinity literal (rejected to avoid silent financial-data corruption).
             Exception: If the request itself fails after all retries.

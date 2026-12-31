@@ -383,6 +383,8 @@ from settfex.utils.parsing import (
     ResponseParseError,      # also a ParseError since 0.24.0
     BlockedError,            # a WAF block page (0.25.0): stop, never retry; an UnexpectedPageError
     BotChallengeError,       # a bot-management CHALLENGE page (Akamai, 0.28.0): a BlockedError; never solved
+    BlockedStatusError,      # SET/TFEX/Settrade refused the session, HTTP 403/452 (2.1.0): a BlockedError
+                             #   AND an HTTPStatusError; stop, never retry
 )
 ```
 
@@ -413,9 +415,12 @@ handlers, so that is a 1.0 decision, tracked on #135.
 ⚠️ A **WAF block page** raises **`BlockedError`** (0.25.0) — **stop and back off; never retry**,
 because every further request deepens the block. It is a `ResponseParseError` subclass so older
 handlers still catch it, which also makes it a `ValueError`: catch `BlockedError` **before**
-`ValueError` if you treat `ValueError` as bad input. Only SEC's block page is recognised; a SET
-block may still arrive as a plain `ResponseParseError` — if one keeps repeating from one host,
-treat it the same way.
+`ValueError` if you treat `ValueError` as bad input.
+
+**SET, TFEX and Settrade refuse a session with Incapsula's page: `BlockedStatusError` (2.1.0)**, an
+HTTP 403/452 that is both a `BlockedError` and an `HTTPStatusError`. In a loop over symbols, catch
+`BlockedError` and **break**: the next symbol gets the same answer. Its `symbol` is `None`; use
+`.url`. A 403 **without** that page is still a plain `FetchError`/`HTTPStatusError`.
 
 **A download that answers with a page, not a file, says which page it was (0.26.0).** All three are
 `UnexpectedPageError`s and carry the answer — `.status_code`, `.headers` (credentials removed),

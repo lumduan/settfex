@@ -23,15 +23,17 @@ from typing import Any, Protocol, TypeVar
 from loguru import logger
 from pydantic import BaseModel, ValidationError
 
-from settfex.exceptions import ParseError, UnexpectedPageError
+from settfex.exceptions import HTTPStatusError, ParseError, UnexpectedPageError
 
 __all__ = [
     "BlockedError",
+    "BlockedStatusError",
     "BotChallengeError",
     "ResponseParseError",
     "decode_json",
     "looks_like_block_page",
     "looks_like_bot_challenge",
+    "looks_like_incapsula_page",
     "set_cookie_names",
     "validate_list_or_raise",
     "validate_or_raise",
@@ -82,8 +84,9 @@ class BlockedError(ResponseParseError, UnexpectedPageError):
     caught it before stops catching it. It therefore carries the same evidence as its siblings.
 
     Where it is raised: by the fetcher, for any **2xx** answer carrying the page (never retried);
-    and by the SEC download path for the page under **any** status. JSON endpoints keep reporting
-    a non-2xx as ``HTTPStatusError``, which this class is not.
+    and by the SEC download path for the page under **any** status. A 403/452 that carries
+    Incapsula's page is a :class:`BlockedStatusError` (2.1.0), which is also an
+    ``HTTPStatusError``. Every other non-2xx on a JSON endpoint stays a plain ``HTTPStatusError``.
 
     Attributes:
         url: The URL that was refused.
@@ -101,10 +104,10 @@ class BlockedError(ResponseParseError, UnexpectedPageError):
             are credentials and are never kept. See
             :attr:`settfex.exceptions.UnexpectedPageError.set_cookie_names`.
 
-    Only the BIG-IP ASM page observed on SEC is recognised here (see
-    :func:`looks_like_block_page`). No SET/Incapsula block page has been captured, so none is
-    classified. (0.30.1 also raised it for ThaiBMA's "automated access is not permitted" page; the
-    ThaiBMA service was removed in 1.0.0.)
+    This class itself is raised for the BIG-IP ASM page observed on SEC (see
+    :func:`looks_like_block_page`); the challenge pages of Akamai (SEC) and Incapsula (SET, TFEX,
+    Settrade) raise its subclasses. (0.30.1 also raised it for ThaiBMA's "automated access is not
+    permitted" page; the ThaiBMA service was removed in 1.0.0.)
     """
 
     def __init__(
@@ -137,6 +140,9 @@ class BlockedError(ResponseParseError, UnexpectedPageError):
 class BotChallengeError(BlockedError):
     """The server answered with a bot-management CHALLENGE page instead of the content (0.28.0).
 
+    Since 2.1.0 also raised for Incapsula's page under a **2xx** status, on SET, TFEX and Settrade
+    (see :func:`looks_like_incapsula_page`). The rest of this text is about the Akamai page.
+
     Observed on ``market.sec.or.th`` from 2026-11-11, after an SEC infrastructure change
     (Akamai's ``ak_bmsc`` cookie replaced F5's on the listing). The iDisc listing GET SOMETIMES
     answers a client that runs no JavaScript with **HTTP 200** ``text/html``: Akamai Bot
@@ -164,6 +170,31 @@ class BotChallengeError(BlockedError):
     """
 
 
+class BlockedStatusError(BlockedError, HTTPStatusError):
+    """Bot protection refused the request with a non-2xx status (2.1.0).
+
+    Raised for an HTTP 403 or 452 whose body is Incapsula's page, which is how SET, TFEX and
+    Settrade refuse a session. Observed on ``www.set.or.th`` on 2026-12-31: the homepage answered
+    HTTP 200 with a 212-byte JavaScript challenge, then the API answered HTTP 403 with an 880-byte
+    page. **Stop and back off.** settfex recognises the page and never solves it. Other sessions
+    from the same machine worked in the same hour, so one refusal does not prove a lasting block.
+
+    **Both** a :class:`BlockedError` and an :class:`~settfex.exceptions.HTTPStatusError`, because
+    it is both, and so that it is additive. Until 2.1.0 the same answer was an ``HTTPStatusError``
+    (TFEX, the lists) or a plain ``FetchError`` (the SET stock services), with ``status_code=403``
+    and nothing to say that bot protection had answered. Every handler that caught either one still
+    catches this, and ``status_code`` is unchanged. Two details differ:
+
+    * It is also a ``ValueError``, like every :class:`BlockedError`: catch it before ``ValueError``
+      if you treat that as "bad input".
+    * ``symbol`` is ``None``, because the fetcher raises it and does not know the symbol. ``url``
+      names the request.
+
+    Carries the same evidence as :class:`BlockedError`, with Incapsula's per-incident values
+    screened out of ``body``.
+    """
+
+
 #: A block page is small: the one observed was 242 bytes. The cap keeps the check off real
 #: documents entirely — a multi-megabyte PDF is never scanned.
 _MAX_BLOCK_PAGE_BYTES = 8192
@@ -188,6 +219,16 @@ _CHALLENGE_VERIFY_PATH = re.compile(rb"/_sec/verify")
 _CHALLENGE_TOKEN_VALUE = re.compile(rb'(bm-verify(?:=|"\s*:\s*"))[A-Za-z0-9][^\'"&#\s]*')
 
 
+# Incapsula (Imperva) serves its challenge and its refusal as a small HTML page that loads
+# `/_Incapsula_Resource?…`; both pages seen on www.set.or.th on 2026-12-31 (212 and 880 bytes)
+# carried it. The marker ALONE proves nothing: Incapsula can inject the same script into a genuine
+# page. A full page is far larger than the cap, so the cap is part of the rule.
+_INCAPSULA_RESOURCE = re.compile(rb"/_Incapsula_Resource\b")
+# The resource's query string and the incident ID identify one request from one client.
+_INCAPSULA_QUERY_VALUE = re.compile(rb"(/_Incapsula_Resource\?)[^\"'\s<>]+")
+_INCAPSULA_INCIDENT = re.compile(rb"(incident\s+ID\s*:\s*)[0-9A-Za-z-]+", re.IGNORECASE)
+
+
 def looks_like_block_page(content: bytes) -> bool:
     """Is this body the BIG-IP ASM block page? Needs both markers, and a small body."""
     if len(content) > _MAX_BLOCK_PAGE_BYTES:
@@ -206,14 +247,31 @@ def looks_like_bot_challenge(content: bytes) -> bool:
     return bool(_CHALLENGE_TOKEN.search(content)) and bool(_CHALLENGE_VERIFY_PATH.search(content))
 
 
+def looks_like_incapsula_page(content: bytes) -> bool:
+    """Is this body Incapsula's challenge or refusal page, instead of the content (2.1.0)?
+
+    Needs a small HTML body that loads ``/_Incapsula_Resource``. A genuine full page can load the
+    same script, but it is far larger than the cap; a JSON answer never starts with ``<``.
+    """
+    if len(content) > _MAX_BLOCK_PAGE_BYTES:
+        return False
+    return content.lstrip().startswith(b"<") and bool(_INCAPSULA_RESOURCE.search(content))
+
+
 def _screen_support_id(content: bytes) -> bytes:
     """Replace the per-incident support ID, which identifies one request from one client.
 
-    Also screens an Akamai challenge's ``bm-verify`` token (0.28.0), a session credential.
+    Also screens an Akamai challenge's ``bm-verify`` token (0.28.0), a session credential, and the
+    per-request query string and incident ID of an Incapsula page (2.1.0).
     """
-    return _CHALLENGE_TOKEN_VALUE.sub(
-        rb"\1<SCREENED>", _SUPPORT_ID_VALUE.sub(rb"\1<SCREENED>", content)
-    )
+    for pattern in (
+        _SUPPORT_ID_VALUE,
+        _CHALLENGE_TOKEN_VALUE,
+        _INCAPSULA_QUERY_VALUE,
+        _INCAPSULA_INCIDENT,
+    ):
+        content = pattern.sub(rb"\1<SCREENED>", content)
+    return content
 
 
 #: Response headers that can carry a credential or a session, and so never ride on an exception.

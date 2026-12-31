@@ -10,6 +10,7 @@ This module provides a singleton session that mimics real browser behavior by:
 Key features:
 - **Fast Path**: Reuse cached cookies from disk (no warmup needed)
 - **Auto-Refresh**: Re-warm and update cache on expiration or failure
+- **Challenge-aware** (2.1.0): Incapsula's challenge page is not a warm-up; it is never cached
 - **Persistent**: Survives program restarts
 - **Thread-Safe**: Safe for concurrent access
 """
@@ -24,7 +25,12 @@ from urllib.parse import urlsplit
 from curl_cffi import requests
 from loguru import logger
 
+from settfex.utils.parsing import looks_like_incapsula_page
 from settfex.utils.session_cache import SessionCache, get_global_cache
+
+#: After a warm-up that drew a challenge, wait this long before warming up again. Without it a
+#: caller looping over symbols would revisit the homepage before every one of them.
+_CHALLENGE_REWARM_SECONDS = 60.0
 
 # Warmup site -> (homepage to visit for cookies, human label for logs).
 #
@@ -46,6 +52,12 @@ _URL_WARMUP_SITES: tuple[tuple[str, str], ...] = (
     ("tfex.co.th", "tfex"),
     ("settrade.com", "settrade"),
 )
+
+
+def _is_incapsula_page(response: Any) -> bool:
+    """Is this answer Incapsula's challenge page rather than the site's own?"""
+    content = response.content
+    return isinstance(content, bytes) and looks_like_incapsula_page(content)
 
 
 def _host_in_domain(host: str, domain: str) -> bool:
@@ -185,6 +197,8 @@ class SessionManager:
         self._init_lock = asyncio.Lock()
         self._last_warmup_time = 0.0
         self._warmup_interval = cache_ttl
+        # When the last warm-up drew Incapsula's challenge page (monotonic), else None.
+        self._challenged_at: float | None = None
         self._cache: SessionCache | None = None
         self._cache_key = f"{warmup_site}_session_{browser}"
         logger.info(
@@ -377,6 +391,13 @@ class SessionManager:
             logger.error(f"Failed to save to cache: {e}")
             logger.debug(f"Cookie type: {type(self._session.cookies) if self._session else 'None'}")
 
+    def _recently_challenged(self) -> bool:
+        """Did a warm-up draw a challenge less than ``_CHALLENGE_REWARM_SECONDS`` ago?"""
+        return (
+            self._challenged_at is not None
+            and time.monotonic() - self._challenged_at < _CHALLENGE_REWARM_SECONDS
+        )
+
     async def ensure_initialized(self, force_warmup: bool = False) -> None:
         """
         Ensure session is initialized and warmed up.
@@ -388,6 +409,9 @@ class SessionManager:
         Initialization is serialized with a per-instance lock so a concurrent
         cold-start stampede warms up at most once instead of firing N duplicate
         warmup round-trips (which also risks tripping bot detection).
+
+        A warm-up answered with Incapsula's challenge page (2.1.0) is logged, not cached, and not
+        repeated for a minute, forced or not: asking again at once only deepens a refusal.
 
         Args:
             force_warmup: Force a new warm-up even if cache available
@@ -402,11 +426,16 @@ class SessionManager:
             logger.debug("Using cached session (fast path)")
             return
 
+        if self._recently_challenged():
+            logger.debug("The last warm-up drew a challenge less than a minute ago; not repeating")
+            return
+
         # Check if warmup needed
         now = time.time()
         needs_warmup = (
             force_warmup
             or not self._initialized
+            or self._challenged_at is not None
             or (now - self._last_warmup_time) > self._warmup_interval
         )
 
@@ -458,6 +487,20 @@ class SessionManager:
 
             response: Any = await asyncio.to_thread(do_warmup)
 
+            if _is_incapsula_page(response):
+                # It sets cookies and can arrive under HTTP 200, so until 2.1.0 it was logged as
+                # a success and cached for an hour. The request still goes out once: an endpoint
+                # may answer without these cookies, and a refusal is reported by the fetcher.
+                logger.warning(
+                    f"{site_name} answered the warm-up with a bot-protection challenge "
+                    f"(HTTP {response.status_code}), not its homepage. The session is not cached; "
+                    f"requests will probably be refused."
+                )
+                self._initialized = True
+                self._challenged_at = time.monotonic()
+                return
+
+            self._challenged_at = None
             if response.status_code == 200:
                 # Check if we got cookies
                 cookie_count = len(response.cookies)
@@ -488,7 +531,8 @@ class SessionManager:
         Make GET request using persistent session.
 
         If request fails with bot detection (HTTP 403/452), automatically
-        re-warms the session and retries once.
+        re-warms the session and retries once. Since 2.1.0 there is no retry when the warm-up
+        itself drew a challenge: a cold session that is refused costs 2 requests, not 4.
 
         Args:
             url: URL to fetch
@@ -523,8 +567,13 @@ class SessionManager:
             f"Response: {response.status_code}, cookies in session: {len(self._session.cookies)}"
         )
 
-        # Check for bot detection and auto-retry
-        if auto_retry_on_bot_detection and response.status_code in [403, 452]:
+        # Check for bot detection and auto-retry. A stale cookie also ends in a 403, so re-warming
+        # stays worth one try, unless the homepage itself is being challenged.
+        if (
+            auto_retry_on_bot_detection
+            and response.status_code in [403, 452]
+            and not self._recently_challenged()
+        ):
             logger.warning(
                 f"Bot detection detected (HTTP {response.status_code}), "
                 "re-warming session and retrying..."
@@ -536,6 +585,8 @@ class SessionManager:
                 cache.delete(self._cache_key)
 
             await self.ensure_initialized(force_warmup=True)
+            if self._recently_challenged():
+                return response  # The refusal stands; the fetcher reports it.
 
             # Retry once
             response = await asyncio.to_thread(do_request)
