@@ -206,7 +206,8 @@ failure report survives `model_dump()` and slicing. ⚠️ `isinstance(files, li
 
 With no arguments `get_executive_trades()` returns what SEC **received today**, which is not the
 site's default page (that one shows what was *recorded* today), and today's set can still grow.
-The listing `price` is rounded to 2 dp; `with_details=True` (at most 100 reports per call) adds
+The listing `price` is rounded (3 dp, or 2 dp on older filings), and `symbol` is `""` for a company
+merged away (read `company_name`); `with_details=True` (at most 100 reports per call) adds
 `detail.avg_price` at full precision and the holdings. A page whose stated count differs from its
 rows raises `ParseError`, so a result you receive is complete. A method label the library does not
 know shows `side="other"` and is counted on `result.unknown_labels`.
@@ -218,7 +219,7 @@ know shows `side="other"` and is counted on `result.unknown_labels`.
 | Which executives reported trades today? | `get_executive_trades()` | `.economic_trades()`; `.to_table()` for a ready Thai summary |
 | Did insiders of X buy or sell recently? | `get_executive_trades(symbol="X", date_type="transaction", start="YYYY-MM-DD", end="YYYY-MM-DD")` | `side` and `quantity` of each row in `.economic_trades()` |
 | What did the executive hold after the trade? | add `with_details=True`, or `get_executive_trade_report(row.batch_no)` | `row.detail.holding_before` / `holding_after` |
-| The exact average price | `with_details=True` | `row.detail.avg_price` (the listing's `price` is rounded to 2 dp) |
+| The exact average price | `with_details=True` | `row.detail.avg_price` (the listing's `price` is rounded) |
 | On-exchange or off? Who received a transfer? | `with_details=True` | `row.detail.market_source`, `row.detail.counterparty` |
 
 Dates here are **ISO `YYYY-MM-DD`** strings or `date` objects. This is unlike `get_sec_documents`,

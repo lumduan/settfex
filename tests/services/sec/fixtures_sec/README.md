@@ -109,3 +109,17 @@ uv run python tests/services/sec/derive_r59_fixtures.py tmp/r59-bundle
 | `192_P_th_p3_592004992609.json` | `d7a5101c9e077432962a3747f7a1043acb3902d30199ec2629f9987dc66333de` | `detail_592004992609_th.json` | `d7a5101c9e077432962a3747f7a1043acb3902d30199ec2629f9987dc66333de` | 1,059 | verbatim |
 | `193_P_th_p3_592005002609.json` | `03ea59329e5614693caf8b70ab4d15fb58b72da1bd7df41c0d9930590d718afa` | `detail_592005002609_th.json` | `03ea59329e5614693caf8b70ab4d15fb58b72da1bd7df41c0d9930590d718afa` | 1,228 | verbatim |
 | `161_E3_en_self_buy_CTW.json` | `93962b82493f193ef5e0193fc45a3d5dbd73b5ab9d3e2d6935777816c77851a3` | `detail_592001432610_en.json` | `93962b82493f193ef5e0193fc45a3d5dbd73b5ab9d3e2d6935777816c77851a3` | 714 | verbatim |
+
+### The ten-column layout (`r59/*_10col_*`) — derived from the 2026-12-31 captures
+
+Derived by `tests/services/sec/derive_r59_layout_2026_12_fixtures.py` from
+`tmp/r59-layout-2026-12/` (7 listing requests, all HTTP 200, about 18:25 ICT). The script holds each
+source's sha256 and URL. Modes as above, except that **assembled** keeps the source page's own
+panel and drops the unselected rows.
+
+| Source | Source sha256 | Derived (`r59/`) | Derived sha256 | Bytes | Mode |
+|---|---|---|---|---|---|
+| `th_txn_20260901_20260930.html` | `0645f6c3fa92886a82f8e295610bafa0e50526cbda1f7cbaa5f57bbcde441fe4` | `th_10col_sep_pairs.html` | `fe69ed653aa4c9813b6c80ca42e0ddeb85a82d1542ca1e4dd89e2796f4dcf53d` | 57,953 | assembled (56 rows) |
+| `en_20261220_20261229.html` | `02cf4856cd1d36db74b5d2472a4926cbb7250ab518c7fb327bdfeb480bfd4b8d` | `en_10col_202612.html` | `10bb0b34c40918af13c5fb7ca1b3853a119af4abec689d766803d1c69d2d7f65` | 10,523 | assembled (14 rows) |
+| `th_txn_20180618.html` | `fb31bc6dd5a047e7deed0a99712a173cc75565304a80243fb9d0fb2a18327f11` | `th_10col_txn_20180618.html` | `c4c73429e87dfbb3cab42071b427d61c7aa950fb744be79793844f5f9c9e1dec` | 24,238 | panel |
+| `th_empty_20261231.html` | `8bde7b4b60809cd76618049a720edf0b3d64f797d3e11190711152192da9d063` | `th_10col_empty.html` | `8bde7b4b60809cd76618049a720edf0b3d64f797d3e11190711152192da9d063` | 9,829 | verbatim |
