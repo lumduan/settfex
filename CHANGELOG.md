@@ -45,6 +45,9 @@ rate, the stock list (3,605 SET rows) and the holiday calendar (20 holidays).
   `BlockedError` (a WAF block page, never worth retrying) before `ValueError`. Import exceptions
   from `settfex.exceptions`. An unknown TFEX series raises `SeriesNotFoundError` from 0.27.0
   (still an `HTTPStatusError`, now also a `NotFoundError`).
+- **At most 2 requests a second to each of SET, TFEX and Settrade (2.2.0).** Loops over many symbols
+  take longer, so check timeouts of your own around them. `FetcherConfig(requests_per_second=...)`
+  changes it.
 - **New keyword parameters were appended, with defaults**, e.g. `get_stock_list(include_indices=...)`
   and `setup_logger(filter=...)`. No parameter was renamed or reordered on these lines' functions.
 
@@ -81,6 +84,47 @@ Run your own test suite on the new pin, then make one live call through each set
 use and compare the fields you read. That is how the verification above was done.
 
 ## [Unreleased]
+
+## [2.2.0] - 2027-01-01
+
+Two changes that make settfex a lighter and steadier visitor to SET, TFEX and Settrade. **Your code
+does not have to change, but loops over many symbols take longer.** Read the first entry if you have
+your own timeouts.
+
+### Changed
+- **At most 2 requests a second to each of SET, TFEX and Settrade, by default.** Until now nothing
+  limited it. The ceiling is shared by everything in one process: every service, fetcher, thread and
+  event loop. Warm-ups and retries count. SEC, the Bank of Thailand, the earnings-call API and
+  YouTube are not affected, and two processes do not know about each other.
+  - **What takes longer:** 100 symbols with one request each take about 50 seconds, and 900 take
+    about 7.5 minutes, however many run at once. `get_stock_list()` sends about a dozen requests to
+    add index membership, so it takes about 6 seconds; `include_indices=False` sends one. A single
+    call is as fast as before.
+  - **Check your own timeouts.** A request waiting its turn is not covered by
+    `FetcherConfig.timeout`, which still starts when it is sent. `asyncio.wait_for(...)` around a
+    call, or an HTTP client waiting for a server that uses settfex, does count the wait.
+  - **To change it:** `FetcherConfig(requests_per_second=5)`; `0` removes the ceiling.
+  - This is about being a light visitor. No link between settfex's speed and a refusal was found.
+- **A session the site has accepted is kept until the site refuses it.** Until now it was replaced
+  after an hour, even when it still worked, by a new one that the site could challenge. Measured on
+  SET on 2027-01-01: one session kept for 4 hours was accepted 8 times out of 8, while 10 of 13 new
+  ones opened in between were challenged.
+  - `SessionManager(cache_ttl=...)` still sets an age limit if you want one. Its default is now
+    `None` instead of `3600`.
+  - A warm-up that failed for another reason (an HTTP 503, no connection) is tried again as before.
+  - The first run after upgrading warms up once per site. Sessions are stored under a new key,
+    because an older settfex on the same machine deletes its entry after an hour.
+
+### Added
+- `FetcherConfig.requests_per_second` and `SessionManager.get(requests_per_second=...)`.
+
+### Fixed
+- **Requests refused together now cause one homepage visit, not one each.** Six workers refused at
+  the same moment used to make 6 visits, each throwing away the session the one before it had just
+  opened. Requests still in the queue wait for the new session instead of going out with the
+  refused one.
+- **Concurrent calls in a second `asyncio.run()` no longer raise `RuntimeError: ... is bound to a
+  different event loop`** when the session has to be warmed up in both.
 
 ## [2.1.0] - 2026-12-31
 

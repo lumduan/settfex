@@ -29,6 +29,20 @@ def _no_live_listing_lookups(
     monkeypatch.setattr("settfex.services.set.list._is_listed_symbol", unknowable)
 
 
+@pytest.fixture(autouse=True)
+def _no_pacing_in_unit_tests(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unit tests talk to fakes, so they do not wait half a second between requests (2.2.0).
+
+    ``tests/utils/test_pacing.py`` switches the real behaviour back on. Live (``integration``) tests
+    are paced like any caller.
+    """
+    if request.node.get_closest_marker("integration"):
+        return
+    monkeypatch.setattr("settfex.utils._pacing._PACED_DOMAINS", ())
+
+
 #: The token every unit test sees for the Bank of Thailand API (1.0.0).
 BOT_TEST_TOKEN = "test-bot-token"
 

@@ -880,6 +880,8 @@ trades on `economic_trades()`, never on the raw list.
 
 First request takes ~2 seconds (warming up). After that? **100ms!** That's 25x faster thanks to smart session caching.
 
+**Easy on the exchange:** settfex sends at most 2 requests a second to each of SET, TFEX and Settrade, so a loop over 100 symbols takes about 50 seconds. Need a different pace? `FetcherConfig(requests_per_second=...)`.
+
 **Dual-Site Support**: Separate cached sessions for SET and TFEX - each optimized for its own API!
 
 **👉 [Learn about Session Caching](https://github.com/lumduan/settfex/blob/main/docs/settfex/utils/session_caching.md)**

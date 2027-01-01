@@ -19430,6 +19430,12 @@
               "default": "0.0",
               "required": false
             },
+            "requests_per_second": {
+              "alias": null,
+              "annotation": "float",
+              "default": "2.0",
+              "required": false
+            },
             "retry_delay": {
               "alias": null,
               "annotation": "float",
@@ -20342,8 +20348,8 @@
                   "param_kind": "POSITIONAL_OR_KEYWORD"
                 },
                 {
-                  "annotation": "int",
-                  "default": "3600",
+                  "annotation": "int | None",
+                  "default": "None",
                   "name": "cache_ttl",
                   "param_kind": "POSITIONAL_OR_KEYWORD"
                 },
@@ -20403,6 +20409,12 @@
                   "annotation": "bool",
                   "default": "True",
                   "name": "auto_retry_on_bot_detection",
+                  "param_kind": "POSITIONAL_OR_KEYWORD"
+                },
+                {
+                  "annotation": "float",
+                  "default": "2.0",
+                  "name": "requests_per_second",
                   "param_kind": "POSITIONAL_OR_KEYWORD"
                 }
               ],

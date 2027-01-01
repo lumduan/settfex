@@ -43,11 +43,11 @@ The `settfex` library uses **disk-based session caching** to dramatically improv
 │  SessionCache (stdlib sqlite3)                  │
 │  Location: ~/.settfex/cache/sessions.sqlite3    │
 │  Format: SQLite rows holding JSON text          │
-│  TTL: 1 hour (configurable)                     │
+│  Kept until the site refuses it (2.2.0)         │
 │  Keys:                                          │
-│    - set_session_chrome120                      │
-│    - tfex_session_chrome120                     │
-│    - settrade_session_chrome120                 │
+│    - set_kept_session_chrome120                 │
+│    - tfex_kept_session_chrome120                │
+│    - settrade_kept_session_chrome120            │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -82,22 +82,7 @@ Request → Check cache → HIT → Load cookies from disk
 Time: ~100ms (20-30x faster!)
 ```
 
-#### After Cache Expiry
-```
-Request → Check cache → EXPIRED → Delete old cache
-                                    ↓
-                               Warm up new session
-                                    ↓
-                               Save to cache
-                                    ↓
-                               Make API call
-                                    ↓
-                               Return data
-
-Time: ~2-3 seconds (auto-refresh)
-```
-
-#### Bot Detection Retry
+#### When the Site Refuses the Session
 ```
 Request → Use cached session → API call → HTTP 403/452 (bot detected!)
                                              ↓
@@ -337,16 +322,11 @@ rm -rf ~/.settfex/cache/
 
 ### Environment-Specific Settings
 
-**Development:**
-```python
-# Short TTL for frequent changes
-manager = SessionManager(cache_ttl=300)  # 5 minutes
-```
+**Normal use:** nothing to set. An accepted session is kept until the site refuses it.
 
-**Production:**
+**An age limit, if you want one:**
 ```python
-# Longer TTL for stability
-manager = SessionManager(cache_ttl=7200)  # 2 hours
+manager = SessionManager(cache_ttl=7200)  # replace the session after 2 hours even if it works
 ```
 
 **Testing:**
@@ -377,7 +357,7 @@ manager = SessionManager(
 
 The SessionManager automatically detects bot protection (HTTP 403/452) and:
 1. Clears the cached cookies
-2. Warms up a fresh session
+2. Warms up a fresh session, once, however many requests were refused together (2.2.0)
 3. Retries the request once
 
 That fixes an expired cookie. It cannot fix a refusal, so since 2.1.0 a warm-up that draws
@@ -388,16 +368,29 @@ for a minute, and the request is not retried. The service then raises `BlockedSt
 ### Thread Safety
 
 Both `SessionCache` and `SessionManager` are thread-safe:
-- Uses `asyncio.Lock` for concurrent access
+- Uses one `asyncio.Lock` per event loop for concurrent access
 - Singleton pattern ensures single instance
 - Disk cache uses SQLite (thread-safe by default)
 
-### Cache Expiration
+### How long a session lasts
 
-Cached sessions automatically expire after TTL:
-- Default: 1 hour (3600 seconds)
-- Configurable per instance
-- Auto-refresh on expiry
+Until the site refuses it (2.2.0). Then it is replaced once, as described above.
+
+Before 2.2.0 it was replaced after an hour, even when it still worked. The site may challenge a NEW
+session while an accepted one carries on, so that gave up something good for something uncertain.
+Measured on SET on 2027-01-01: one session kept for 4 hours was accepted 8 times out of 8, while 10
+of 13 new ones opened in between were challenged. How much longer than 4 hours a session can last
+is not known.
+
+- `SessionManager(cache_ttl=...)` still sets an age limit.
+- A warm-up that failed for another reason (an HTTP 503, no connection) was never accepted, so it is
+  tried again: on the next call after a connection error, after an hour otherwise.
+- Older settfex versions on the same machine use another key and cannot delete a kept session.
+
+### Pace
+
+Warm-ups and retries count towards the ceiling of 2 requests a second to each site (2.2.0). See
+[the data fetcher](data_fetcher.md#pace).
 
 ### Graceful Degradation
 
@@ -420,12 +413,7 @@ If cache operations fail:
    manager = await SessionManager.get_instance()
    ```
 
-3. **Set appropriate TTL** - Balance freshness vs performance
-   ```python
-   manager = SessionManager(cache_ttl=3600)  # 1 hour
-   ```
-
-4. **Let auto-retry handle an expired cookie**, and stop your loop on `BlockedError`
+3. **Let auto-retry handle an expired cookie**, and stop your loop on `BlockedError`
    ```python
    # Auto-retry enabled by default
    response = await manager.get(url, auto_retry_on_bot_detection=True)
@@ -501,13 +489,14 @@ cache.clear()
 ### Performance Not Improving?
 
 1. Verify cache is enabled: `enable_cache=True` (default)
-2. Check TTL: Long enough? `cache_ttl=3600`
+2. Many symbols? They are paced at 2 requests a second to each site (2.2.0), by design
 3. Look for "Cache HIT" in logs
 4. Profile with demo script: `python scripts/demo_session_cache.py`
 
 ## Benchmarks
 
-Real-world performance (100 requests):
+Real-world performance (100 requests, measured before 2.2.0 set a pace; 100 requests now take about
+50 seconds):
 
 | Configuration | Time | Requests/sec |
 |---------------|------|--------------|
@@ -521,7 +510,7 @@ Single request comparison:
 |----------|------|-------------|
 | First request (warmup) | 2.3s | 1x |
 | Cached request | 0.09s | **25x faster** |
-| Expired cache (re-warm) | 2.4s | 1x |
+| Refused session (re-warm) | 2.4s | 1x |
 
 ## Dependencies
 

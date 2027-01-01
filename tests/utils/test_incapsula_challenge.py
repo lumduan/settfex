@@ -12,6 +12,9 @@ are invented. When a full capture exists, commit it and replace these.
 
 from __future__ import annotations
 
+import asyncio
+import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -267,6 +270,137 @@ class TestTheWarmUp:
         assert (await manager.get(API_URL)).status_code == 403
         assert site.requests == ["home", "api", "home"]
         assert await _cached(manager) is None, "the refused session must not stay cached"
+
+
+MONTH = 30 * 24 * 3600
+
+
+class TestAnAcceptedSessionIsKept:
+    """2.2.0: it is replaced when the site refuses it, never because of its age.
+
+    Measured on www.set.or.th on 2027-01-01: one session kept for 4 hours was accepted 8 times out
+    of 8, while 10 of 13 new ones opened in between were challenged. The hourly renewal of 2.1.0
+    would have given the working session up for one of those.
+    """
+
+    @pytest.mark.asyncio
+    async def test_age_alone_does_not_replace_it(
+        self, connect: Callable[[FakeSite], SessionManager]
+    ) -> None:
+        site = FakeSite(home=[(200, HOMEPAGE)], api=[(200, OK_JSON)])
+        manager = connect(site)
+        await manager.get(API_URL)
+        manager._last_warmup_time -= MONTH
+        await manager.get(API_URL)
+        assert site.requests == ["home", "api", "api"]
+
+    @pytest.mark.asyncio
+    async def test_the_next_process_uses_it_whatever_its_age(
+        self, connect: Callable[[FakeSite], SessionManager], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        site = FakeSite(home=[(200, HOMEPAGE)], api=[(200, OK_JSON)])
+        await connect(site).get(API_URL)
+        now = time.time()
+        monkeypatch.setattr(time, "time", lambda: now + MONTH)
+        await connect(site).get(API_URL)
+        assert site.requests == ["home", "api", "api"]
+
+    @pytest.mark.asyncio
+    async def test_an_explicit_cache_ttl_still_limits_the_age(
+        self, connect: Callable[[FakeSite], SessionManager]
+    ) -> None:
+        site = FakeSite(home=[(200, HOMEPAGE)], api=[(200, OK_JSON)])
+        manager = connect(site)
+        manager.cache_ttl = 3600
+        await manager.get(API_URL)
+        manager._last_warmup_time -= 3599
+        await manager.get(API_URL)
+        manager._last_warmup_time -= 2
+        await manager.get(API_URL)
+        assert site.requests == ["home", "api", "api", "home", "api"]
+
+    @pytest.mark.parametrize("failure", [(503, b"down"), None], ids=["http-503", "no-connection"])
+    @pytest.mark.asyncio
+    async def test_a_failed_warm_up_is_not_an_accepted_session(
+        self, connect: Callable[[FakeSite], SessionManager], failure: Answer | None
+    ) -> None:
+        """It must be tried again as before 2.2.0, or one bad minute would last until a 403."""
+        site = FakeSite(home=[failure or (200, HOMEPAGE), (200, HOMEPAGE)], api=[(200, OK_JSON)])
+        manager = connect(site)
+        if failure is None:
+            with patch.object(site, "get", side_effect=OSError("reset")):
+                assert manager._session is not None
+                manager._session.get = site.get  # type: ignore[method-assign]
+                await manager.ensure_initialized()
+            manager._session.get = site.get  # type: ignore[method-assign]
+        else:
+            await manager.get(API_URL)
+            await manager.get(API_URL)
+            assert site.requests == ["home", "api", "api"], "an HTTP error is retried hourly"
+            manager._last_warmup_time -= session_manager._FAILED_WARMUP_RETRY_SECONDS + 1
+        site.requests.clear()
+        await manager.get(API_URL)
+        assert site.requests == ["home", "api"]
+        assert await _cached(manager) is not None
+
+    @pytest.mark.asyncio
+    async def test_workers_refused_together_cause_one_homepage_visit(
+        self, connect: Callable[[FakeSite], SessionManager]
+    ) -> None:
+        """Until 2.2.0 each of them threw away the session the one before it had opened."""
+        workers = 6
+        site = FakeSite(
+            home=[(200, HOMEPAGE)], api=[(403, REFUSAL_PAGE)] * workers + [(200, OK_JSON)]
+        )
+        manager = connect(site)
+        await manager.ensure_initialized()
+        together = threading.Barrier(workers)
+        answer = site.get
+
+        def refused_together(url: str, **kwargs: object) -> Mock:
+            response = answer(url, **kwargs)
+            if response.status_code == 403:
+                together.wait(timeout=10)
+            return response
+
+        assert manager._session is not None
+        manager._session.get = refused_together  # type: ignore[method-assign]
+        responses = await asyncio.gather(*(manager.get(API_URL) for _ in range(workers)))
+        assert [r.status_code for r in responses] == [200] * workers
+        assert site.requests.count("home") == 2, "the first visit and ONE replacement"
+        assert await _cached(manager) is not None
+
+    @pytest.mark.asyncio
+    async def test_an_older_settfex_cannot_take_it_away(
+        self, connect: Callable[[FakeSite], SessionManager]
+    ) -> None:
+        """2.1.0 and earlier delete their row after an hour; 2.0.1 may store a refused session."""
+        site = FakeSite(home=[(200, HOMEPAGE)], api=[(200, OK_JSON)])
+        manager = connect(site)
+        old_key = "set_session_chrome120"
+        cache = await manager._get_cache()
+        cache.set(old_key, {"cookies": {"incap_ses_1": "challenged"}})
+        await manager.get(API_URL)
+        assert manager._cache_key != old_key
+        assert site.requests == ["home", "api"], "the older version's session was not picked up"
+        cache.delete(old_key)
+        assert await _cached(manager) is not None
+
+    def test_it_survives_a_second_event_loop(
+        self, connect: Callable[[FakeSite], SessionManager]
+    ) -> None:
+        """An asyncio.Lock that was waited on in one loop raises RuntimeError in the next."""
+        site = FakeSite(home=[(200, HOMEPAGE)], api=[(200, OK_JSON)])
+        manager = connect(site)
+
+        async def batch() -> None:
+            manager._initialized = False
+            manager.enable_cache = False
+            await asyncio.gather(*(manager.get(API_URL) for _ in range(5)))
+
+        for _ in range(2):
+            asyncio.run(batch())
+        assert site.requests.count("home") == 2
 
 
 class TestTheServices:

@@ -84,8 +84,8 @@ class TestGetInstance:
         settrade = await SessionManager.get_instance(warmup_site="settrade")
         set_ = await SessionManager.get_instance(warmup_site="set")
         assert settrade is not set_
-        assert settrade._cache_key == "settrade_session_chrome120"
-        assert set_._cache_key == "set_session_chrome120"
+        assert settrade._cache_key == "settrade_kept_session_chrome120"
+        assert set_._cache_key == "set_kept_session_chrome120"
 
     @pytest.mark.asyncio
     async def test_reset_set_does_not_reset_settrade(self) -> None:

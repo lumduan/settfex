@@ -33,7 +33,9 @@ Four rules that cover most mistakes:
    validated Pydantic models.
 3. **Import from `settfex.services.set`, not `settfex`** — see the trap immediately below.
 4. **Never pass cookies, headers or a session.** Bot-detection bypass and cookie warming are
-   automatic. There is no auth, no API key, and no rate-limit parameter.
+   automatic. There is no auth and no API key. Requests are paced for you: at most 2 a second to
+   each of SET, TFEX and Settrade (2.2.0), so 100 symbols take about 50 seconds. Do not put a short
+   timeout of your own around a loop.
 
 ### ⚠️ The top-level package is a *subset*
 
@@ -520,6 +522,7 @@ Respect both.
 **If you are sweeping many symbols, budget it.** These are other people's servers, and they push
 back: a 929-symbol sweep at concurrency 8 drew connection resets and then a WAF block page — an
 **HTTP 200 whose body reads `Request Rejected`** — for every request for about an hour
-(2026-09-20). Use concurrency 1 with jittered pauses, decide a request budget before you start,
+(2026-09-20). That was SEC, which settfex does **not** pace; SET, TFEX and Settrade are held to 2
+requests a second (2.2.0). Use concurrency 1 with jittered pauses, decide a request budget before you start,
 prefer a stratified sample over a census, and **stop at the first block signal** rather than
 retrying into it.

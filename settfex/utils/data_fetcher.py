@@ -9,6 +9,7 @@ from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from settfex.exceptions import FetchError, HTTPStatusError
+from settfex.utils import _pacing
 from settfex.utils.parsing import (
     BlockedError,
     BlockedStatusError,
@@ -54,7 +55,19 @@ class FetcherConfig(BaseModel):
         default=0.0,
         ge=0.0,
         le=10.0,
-        description="Delay between consecutive requests in seconds (0 = no rate limiting)",
+        description=(
+            "Extra delay between consecutive requests of ONE fetcher in seconds (0 = none). "
+            "For SET, TFEX and Settrade see requests_per_second"
+        ),
+    )
+    requests_per_second: float = Field(
+        default=_pacing.DEFAULT_REQUESTS_PER_SECOND,
+        ge=0.0,
+        le=100.0,
+        description=(
+            "Ceiling for each of SET, TFEX and Settrade, shared by every fetcher in the process "
+            "(0 = no ceiling). Other hosts are not affected"
+        ),
     )
     use_session: bool = Field(
         default=True,
@@ -202,7 +215,8 @@ class AsyncDataFetcher:
         self._last_request_time: float = 0.0  # Track last request time for rate limiting
         logger.info(
             f"AsyncDataFetcher initialized with browser={self.config.browser_impersonate}, "
-            f"timeout={self.config.timeout}s, rate_limit={self.config.rate_limit_delay}s"
+            f"timeout={self.config.timeout}s, rate_limit={self.config.rate_limit_delay}s, "
+            f"requests_per_second={self.config.requests_per_second:g}"
         )
 
     @staticmethod
@@ -298,7 +312,12 @@ class AsyncDataFetcher:
             from settfex.utils.session_manager import get_session_for_url
 
             session = await get_session_for_url(url, browser=self.config.browser_impersonate)
-            response = await session.get(url, headers=headers, timeout=self.config.timeout)
+            response = await session.get(
+                url,
+                headers=headers,
+                timeout=self.config.timeout,
+                requests_per_second=self.config.requests_per_second,
+            )
             logger.debug(f"Request via session: status={response.status_code}, url={url}")
             return response
         else:
@@ -334,6 +353,8 @@ class AsyncDataFetcher:
                     allow_redirects=follow_redirects,
                 )
 
+            async with _pacing.turn(url, self.config.requests_per_second):
+                await _pacing.wait_for_slot(url, self.config.requests_per_second)
             try:
                 response = await asyncio.to_thread(do_request)
                 logger.debug(f"Request completed: status={response.status_code}, url={url}")
@@ -429,6 +450,7 @@ class AsyncDataFetcher:
         for attempt in range(self.config.max_retries + 1):
             try:
                 start_time = time.time()
+                waited_before = _pacing.seconds_waited()
 
                 # Update last request time for rate limiting
                 self._last_request_time = start_time
@@ -443,7 +465,9 @@ class AsyncDataFetcher:
                     follow_redirects=follow_redirects,
                 )
 
-                elapsed = time.time() - start_time
+                # How long the site took: the wait for a slot (2.2.0) is ours, not the site's.
+                waited = _pacing.seconds_waited() - waited_before
+                elapsed = time.time() - start_time - waited
 
                 if decode_text:
                     # Decode content with UTF-8 for Thai/Unicode support

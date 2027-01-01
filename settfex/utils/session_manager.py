@@ -9,7 +9,8 @@ This module provides a singleton session that mimics real browser behavior by:
 
 Key features:
 - **Fast Path**: Reuse cached cookies from disk (no warmup needed)
-- **Auto-Refresh**: Re-warm and update cache on expiration or failure
+- **Kept until refused** (2.2.0): an accepted session has no age limit; a 403/452 replaces it
+- **Paced** (2.2.0): at most 2 requests a second to each site, see ``FetcherConfig``
 - **Challenge-aware** (2.1.0): Incapsula's challenge page is not a warm-up; it is never cached
 - **Persistent**: Survives program restarts
 - **Thread-Safe**: Safe for concurrent access
@@ -25,12 +26,20 @@ from urllib.parse import urlsplit
 from curl_cffi import requests
 from loguru import logger
 
+from settfex.utils import _pacing
 from settfex.utils.parsing import looks_like_incapsula_page
 from settfex.utils.session_cache import SessionCache, get_global_cache
 
 #: After a warm-up that drew a challenge, wait this long before warming up again. Without it a
 #: caller looping over symbols would revisit the homepage before every one of them.
 _CHALLENGE_REWARM_SECONDS = 60.0
+
+#: A warm-up that failed without a challenge (an HTTP 503, say) never produced an accepted session,
+#: so it is tried again after this long instead of being kept.
+_FAILED_WARMUP_RETRY_SECONDS = 3600
+
+#: The disk store needs a finite lifetime. "Until SET refuses it" is written as a year.
+_KEPT_ROW_SECONDS = 365 * 24 * 3600
 
 # Warmup site -> (homepage to visit for cookies, human label for logs).
 #
@@ -58,12 +67,6 @@ def _is_incapsula_page(response: Any) -> bool:
     """Is this answer Incapsula's challenge page rather than the site's own?"""
     content = response.content
     return isinstance(content, bytes) and looks_like_incapsula_page(content)
-
-
-def _host_in_domain(host: str, domain: str) -> bool:
-    """True when ``host`` is ``domain`` itself or a subdomain of it (never a mere suffix)."""
-    host = host.lower().lstrip(".")
-    return host == domain or host.endswith("." + domain)
 
 
 def _site_cookie_domain(warmup_site: str) -> str:
@@ -101,7 +104,7 @@ def _cookie_from_cache(entry: Any, site_domain: str) -> Cookie | None:
     expires = entry.get("expires")
     if not (isinstance(name, str) and name and isinstance(value, str)):
         return None
-    if not (isinstance(domain, str) and domain and _host_in_domain(domain, site_domain)):
+    if not (isinstance(domain, str) and domain and _pacing.host_in_domain(domain, site_domain)):
         return None
     if not isinstance(path, str) or (expires is not None and not isinstance(expires, int)):
         return None
@@ -135,19 +138,22 @@ class SessionManager:
     for fast reuse across program restarts.
 
     Architecture:
-        1. **Check Cache**: Look for valid cached cookies (FAST PATH)
-        2. **Use Cached**: If found and valid, create session with cached cookies
-        3. **Warm Up**: If cache miss or expired, visit SET homepage
+        1. **Check Cache**: Look for the cookies of the last accepted session (FAST PATH)
+        2. **Use Cached**: If found, create session with cached cookies, whatever their age
+        3. **Warm Up**: If there are none, or the site refused them, visit the homepage
         4. **Update Cache**: Store new cookies for next time
+
+    A session the site has accepted is kept until the site refuses it (2.2.0). Until then it was
+    replaced after an hour, which traded a working session for a new one the site may challenge.
 
     Performance:
         - First run: ~2-3 seconds (warmup needed)
         - Subsequent runs: ~100ms (use cached cookies)
-        - After expiry: ~2-3 seconds (re-warm and cache)
+        - After a refusal: ~2-3 seconds (re-warm and cache)
 
     Key features:
     - Disk-based cookie cache (survives restarts)
-    - Automatic cache refresh on expiration
+    - Kept until the site refuses it, then refreshed once
     - Fallback to warmup on cache miss or bot detection
     - Thread-safe singleton pattern
     - Configurable browser impersonation
@@ -171,7 +177,7 @@ class SessionManager:
         self,
         browser: str = "chrome120",
         cache_dir: str | Path | None = None,
-        cache_ttl: int = 3600,
+        cache_ttl: int | None = None,
         enable_cache: bool = True,
         warmup_site: str = "set",
     ) -> None:
@@ -181,7 +187,8 @@ class SessionManager:
         Args:
             browser: Browser to impersonate (default: chrome120)
             cache_dir: Directory for session cache (default: ~/.settfex/cache)
-            cache_ttl: Cache time-to-live in seconds (default: 3600 = 1 hour)
+            cache_ttl: Replace a session after this many seconds even if it still works. Default
+                None (2.2.0): keep it until the site refuses it. It was 3600 before.
             enable_cache: Enable disk caching (default: True)
             warmup_site: Site to warmup with - 'set', 'tfex' or 'settrade' (default: 'set').
                 Unrecognized values fall back to the SET warmup.
@@ -194,13 +201,20 @@ class SessionManager:
         self._session: requests.Session[Any] | None = None
         self._initialized = False
         # Serializes ensure_initialized() so a concurrent cold-start stampede warms once.
-        self._init_lock = asyncio.Lock()
+        self._init_lock = _pacing.LoopLock()
         self._last_warmup_time = 0.0
-        self._warmup_interval = cache_ttl
+        # True once the site answered a warm-up with its own homepage (or a cached session that
+        # did was loaded). Only such a session is kept without an age limit.
+        self._accepted = False
+        # Counts finished warm-ups, so that several requests refused together lead to one visit.
+        self._generation = 0
         # When the last warm-up drew Incapsula's challenge page (monotonic), else None.
         self._challenged_at: float | None = None
         self._cache: SessionCache | None = None
-        self._cache_key = f"{warmup_site}_session_{browser}"
+        # Not the "<site>_session_<browser>" key of settfex <= 2.1.0, on purpose. Those versions
+        # delete a row older than an hour, and <= 2.0.1 may store a challenged session in it.
+        # Sharing it would let an older settfex on the same machine throw away a kept session.
+        self._cache_key = f"{warmup_site}_kept_session_{browser}"
         logger.info(
             f"SessionManager created with browser={browser}, warmup_site={warmup_site}, "
             f"cache={'enabled' if enable_cache else 'disabled'}"
@@ -258,11 +272,26 @@ class SessionManager:
             cls._instances.clear()
             logger.debug("All SessionManager instances reset")
 
+    @property
+    def _row_seconds(self) -> int:
+        """How long a cached row may live: ``cache_ttl``, or a year when there is no age limit."""
+        return _KEPT_ROW_SECONDS if self.cache_ttl is None else self.cache_ttl
+
+    def _is_too_old(self, now: float) -> bool:
+        """Must the session be replaced because of its age alone?"""
+        if self.cache_ttl is not None:
+            limit = self.cache_ttl
+        elif self._accepted:
+            return False
+        else:
+            limit = _FAILED_WARMUP_RETRY_SECONDS
+        return now - self._last_warmup_time > limit
+
     async def _get_cache(self) -> SessionCache:
         """Get or create cache instance."""
         if self._cache is None:
             self._cache = await get_global_cache(
-                cache_dir=self.cache_dir, default_ttl=self.cache_ttl
+                cache_dir=self.cache_dir, default_ttl=self._row_seconds
             )
         return self._cache
 
@@ -285,7 +314,7 @@ class SessionManager:
                 return False
 
             # Check if expired
-            if cache.is_expired(self._cache_key, max_age=self.cache_ttl):
+            if cache.is_expired(self._cache_key, max_age=self._row_seconds):
                 logger.debug("Cache expired - will re-warm")
                 cache.delete(self._cache_key)
                 return False
@@ -332,6 +361,7 @@ class SessionManager:
             )
 
             self._initialized = True
+            self._accepted = True
             self._last_warmup_time = cached.get("warmup_time", time.time())
             return True
 
@@ -384,7 +414,7 @@ class SessionManager:
                     "warmup_time": self._last_warmup_time,
                     "cookie_count": len(cookies_dict),
                 },
-                ttl=self.cache_ttl,
+                ttl=self._row_seconds,
             )
 
         except Exception as e:
@@ -416,7 +446,7 @@ class SessionManager:
         Args:
             force_warmup: Force a new warm-up even if cache available
         """
-        async with self._init_lock:
+        async with self._init_lock.current():
             await self._initialize_locked(force_warmup=force_warmup)
 
     async def _initialize_locked(self, force_warmup: bool = False) -> None:
@@ -436,7 +466,7 @@ class SessionManager:
             force_warmup
             or not self._initialized
             or self._challenged_at is not None
-            or (now - self._last_warmup_time) > self._warmup_interval
+            or self._is_too_old(now)
         )
 
         if not needs_warmup:
@@ -485,6 +515,8 @@ class SessionManager:
                 )
                 return response
 
+            # The homepage visit is a request like any other, so it takes a slot too.
+            await _pacing.wait_for_slot(warmup_url, _pacing.DEFAULT_REQUESTS_PER_SECOND)
             response: Any = await asyncio.to_thread(do_warmup)
 
             if _is_incapsula_page(response):
@@ -497,11 +529,13 @@ class SessionManager:
                     f"requests will probably be refused."
                 )
                 self._initialized = True
+                self._accepted = False
                 self._challenged_at = time.monotonic()
                 return
 
             self._challenged_at = None
-            if response.status_code == 200:
+            self._accepted = response.status_code == 200
+            if self._accepted:
                 # Check if we got cookies
                 cookie_count = len(response.cookies)
                 logger.success(f"✓ Session warmed up successfully (got {cookie_count} cookies)")
@@ -519,6 +553,27 @@ class SessionManager:
             logger.error(f"Failed to warm up session: {e}")
             # Don't fail - continue with unwarmed session
             self._initialized = True
+        finally:
+            self._generation += 1
+
+    async def _replace_refused_session(self, sent_with: int) -> None:
+        """Drop the session the site just refused and warm up once.
+
+        Nothing happens when a warm-up has finished since the refused request was sent: another
+        request was refused too and already replaced the session. Without that check, every worker
+        of a batch would throw away the session the one before it had just opened.
+
+        Args:
+            sent_with: ``self._generation`` when the refused request was sent.
+        """
+        async with self._init_lock.current():
+            if self._generation != sent_with:
+                return
+            self._accepted = False
+            if self.enable_cache:
+                cache = await self._get_cache()
+                cache.delete(self._cache_key)
+            await self._initialize_locked(force_warmup=True)
 
     async def get(
         self,
@@ -526,6 +581,7 @@ class SessionManager:
         headers: dict[str, str] | None = None,
         timeout: int = 30,
         auto_retry_on_bot_detection: bool = True,
+        requests_per_second: float = _pacing.DEFAULT_REQUESTS_PER_SECOND,
     ) -> Any:
         """
         Make GET request using persistent session.
@@ -539,6 +595,8 @@ class SessionManager:
             headers: Optional headers to include
             timeout: Request timeout in seconds
             auto_retry_on_bot_detection: Auto re-warm and retry on bot detection
+            requests_per_second: The ceiling this request waits for (2.2.0), shared with every
+                other request to the same site in this process. 0 means no ceiling.
 
         Returns:
             Response object from curl_cffi
@@ -546,7 +604,11 @@ class SessionManager:
         Raises:
             Exception: If session not initialized or request fails after retry
         """
-        await self.ensure_initialized()
+        # The session is checked at the front of the queue, not when the call was made: one the site
+        # has refused in the meantime is replaced before this request is sent with it.
+        async with _pacing.turn(url, requests_per_second):
+            await self.ensure_initialized()
+            await _pacing.wait_for_slot(url, requests_per_second)
 
         if self._session is None:
             raise RuntimeError("Session not initialized")
@@ -562,6 +624,7 @@ class SessionManager:
                 timeout=timeout,
             )
 
+        sent_with = self._generation
         response: Any = await asyncio.to_thread(do_request)
         logger.debug(
             f"Response: {response.status_code}, cookies in session: {len(self._session.cookies)}"
@@ -579,16 +642,12 @@ class SessionManager:
                 "re-warming session and retrying..."
             )
 
-            # Clear cache and force re-warm
-            if self.enable_cache:
-                cache = await self._get_cache()
-                cache.delete(self._cache_key)
-
-            await self.ensure_initialized(force_warmup=True)
+            await self._replace_refused_session(sent_with)
             if self._recently_challenged():
                 return response  # The refusal stands; the fetcher reports it.
 
-            # Retry once
+            # Retry once, ahead of the queue
+            await _pacing.wait_for_slot(url, requests_per_second)
             response = await asyncio.to_thread(do_request)
             logger.debug(f"Retry response: {response.status_code}")
 
@@ -666,7 +725,7 @@ async def get_session_for_url(url: str, browser: str = "chrome120") -> SessionMa
     # Auto-detect the warmup site from the URL's HOSTNAME; anything unmatched uses the SET warmup.
     host = urlsplit(url).hostname or ""
     warmup_site = next(
-        (site for domain, site in _URL_WARMUP_SITES if _host_in_domain(host, domain)), "set"
+        (site for domain, site in _URL_WARMUP_SITES if _pacing.host_in_domain(host, domain)), "set"
     )
 
     return await get_shared_session(browser=browser, warmup_site=warmup_site)
