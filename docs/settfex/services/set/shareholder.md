@@ -344,7 +344,7 @@ The shareholder service uses SessionManager for automatic cookie handling and bo
 
 - **First request**: ~3-5 seconds (includes session warmup)
 - **Subsequent requests**: ~100-200ms (25x faster with cached session)
-- **Session cache TTL**: 1 hour (automatically refreshed)
+- **Session**: kept until SET refuses it, then refreshed (2.2.0; it was 1 hour before)
 
 No manual cookie management required - SessionManager handles everything automatically.
 

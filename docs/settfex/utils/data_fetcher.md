@@ -124,6 +124,8 @@ Configuration model for `AsyncDataFetcher`.
 - `timeout: int = 30` - Request timeout in seconds (1-300)
 - `max_retries: int = 3` - Maximum retry attempts (0-10)
 - `retry_delay: float = 1.0` - Base retry delay in seconds (0.1-30.0)
+- `requests_per_second: float = 2.0` - Ceiling for each of SET, TFEX and Settrade (0-100, 0 = none); see [Pace](#pace)
+- `rate_limit_delay: float = 0.0` - Extra delay between consecutive requests of one fetcher, any host (0-10)
 - `user_agent: Optional[str] = None` - Custom User-Agent (auto-generated if None)
 
 **Supported Browsers:**
@@ -141,6 +143,24 @@ config = FetcherConfig(
 )
 ```
 
+### Pace
+
+settfex sends at most **2 requests a second** to each of SET, TFEX and Settrade (2.2.0).
+
+- **Shared by the whole process:** every service, fetcher, thread and event loop. Two processes do
+  not know about each other.
+- **Everything counts**, warm-ups and retries included. Requests may overlap; only their start times
+  are spaced.
+- **Other hosts are not paced** (SEC, the Bank of Thailand, the earnings-call API, YouTube).
+- **What to expect:** 100 symbols take about 50 seconds and 900 about 7.5 minutes, however many run
+  at once.
+- **Your own timeouts:** `timeout` starts when the request is sent, so waiting for a turn does not
+  use it up. `asyncio.wait_for(...)` around a call does count the wait.
+
+```python
+config = FetcherConfig(requests_per_second=5)  # faster; 0 removes the ceiling
+```
+
 ### FetchResponse
 
 Response model containing fetched data and metadata.
@@ -151,7 +171,7 @@ Response model containing fetched data and metadata.
 - `text: str` - Response text decoded as UTF-8
 - `headers: dict[str, str]` - Response headers
 - `url: str` - Final URL after redirects
-- `elapsed: float` - Request duration in seconds
+- `elapsed: float` - Request duration in seconds, without the wait for a turn (see [Pace](#pace))
 - `encoding: str = "utf-8"` - Response encoding used
 
 **Example:**
@@ -592,6 +612,7 @@ The `AsyncDataFetcher` integrates with `SessionManager` to handle bot detection 
 1. **First Request**: SessionManager warms up by visiting SET homepage (~2-3 seconds)
 2. **Cookie Storage**: Cookies are cached to disk (`~/.settfex/cache/`)
 3. **Subsequent Requests**: Use cached cookies (~100ms) - **25x faster!**
+   The session is kept until the site refuses it (2.2.0), not for a fixed time
 4. **Auto-Retry**: On HTTP 403/452, SessionManager re-warms and retries once
 5. **Refusal** (2.1.0): a 403/452 that still carries Incapsula's page raises `BlockedStatusError`
    (a `BlockedError` and an `HTTPStatusError`). Stop and back off
@@ -630,7 +651,7 @@ async def fetch_stock_data(symbol: str):
 4. **Enable logging** during development for debugging
 5. **Set appropriate timeouts** based on expected response times
 6. **Handle exceptions** gracefully with try/except blocks
-7. **Use concurrent fetching** with asyncio.gather() for multiple requests
+7. **Use concurrent fetching** with asyncio.gather() for multiple requests; settfex spaces them out
 8. **Test Thai/Unicode** handling with sample data
 9. **For stock services**: Always use symbol-specific referer headers
 10. **Trust SessionManager**: Let it handle all cookie management automatically

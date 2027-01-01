@@ -41,7 +41,7 @@ settfex/
 │   │                         #   debt_securities.py, holidays.py, license_check.py,
 │   │                         #   bank_of_thailand.py (BankOfThailand facade)
 │   └── utils/                # http.py, data_fetcher.py, session_manager.py,
-│                             #   session_cache.py, logging.py
+│                             #   session_cache.py, _pacing.py, logging.py
 ├── tests/                     # Mirror of settfex/ with test_ prefix
 ├── docs/                      # Service docs, guides, solutions
 ├── examples/                  # 26 Jupyter notebooks (20 SET + 3 TFEX + 2 SEC + 1 BOT)
@@ -369,7 +369,8 @@ files = await sec.download_all(subset, dest_dir="./out")  # concurrent; pass `do
 | Logging | `loguru` | Colored output, auto-rotation, better exception traces |
 | Validation | Pydantic | Full type safety with runtime validation |
 | Async | `asyncio.to_thread` | Wraps sync curl_cffi for async compatibility |
-| Session mgmt | `SessionManager` | 25x speedup via cookie warming + caching |
+| Session mgmt | `SessionManager` | 25x speedup via cookie warming + caching; an accepted session is kept until refused (2.2.0) |
+| Pace | `utils/_pacing.py` | ≤ 2 requests/s to each of SET, TFEX, Settrade, process-wide (2.2.0) |
 | Build | `uv` (pyproject.toml) | Fast dependency resolution |
 | Lint | Ruff + mypy strict | Modern, fast tooling |
 
@@ -509,7 +510,7 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
 ## Future Enhancements (Ideas)
 
 - WebSocket support for real-time streaming
-- Data caching mechanisms, rate limiting
+- Data caching mechanisms
 - CLI tool for quick data queries
 - pandas/polars integration
 - Historical data export (CSV, Parquet)
@@ -646,7 +647,15 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
   - **Observed 2026-12-31** on `www.set.or.th`, at 18:40 and 19:41 ICT: the API answered 403 with an
     ~880-byte page both times. At 19:41 the homepage was recorded too: HTTP 200 with a 212-byte
     page. Both pages load `/_Incapsula_Resource`. It is intermittent: other sessions from the same
-    machine worked in the same hour. Cause unknown.
+    machine worked in the same hour.
+  - **What an overnight test showed (2027-01-01, 00:48-07:59 ICT, one round every ~30 minutes):** the
+    challenge meets NEW sessions, on and off. 3 of 13 new SET sessions were accepted, and one session
+    kept from 03:53 was accepted 8 times out of 8, up to 4 h 04 min old, within minutes of new ones
+    being refused. New TFEX sessions: 0 of 5, on a gate of its own. A plain browser on the same
+    connection passed, because it runs the page's script. No sign that settfex's speed causes it.
+    What switches it on and off is unknown.
+  - **Two challenge pages, not one:** the 212-byte script page, and an 845-953-byte page whose
+    `edet=12` is Imperva's code for a CAPTCHA.
   - **What was wrong until 2.1.0:** `status_code == 200` counted as success, so the challenged
     session was cached for an hour and each refused call cost 4 requests.
   - **The rule:** `looks_like_incapsula_page` = the marker **and** a small HTML body. The marker
@@ -657,8 +666,28 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the full, versioned release history — t
     (the holiday endpoint answers without cookies). A 403 on a session whose warm-up was fine still
     re-warms once, because an expired cookie draws the same page.
   - **Never solve it, and never pick a curl_cffi version or a browser target as a way past it.**
-  - The test pages are SYNTHETIC beyond the first 260 characters of the 403 page; replace them when
-    a full capture exists.
+  - The test pages are SYNTHETIC beyond the first 260 characters of the 403 page. A real capture
+    carries the caller's public IP (`cip=`) and incident ids: screen it before committing one.
+- **An accepted session is KEPT until the site refuses it, and requests take turns (2.2.0). Do not
+  "tidy" these back:**
+  - **No age limit by default** (`cache_ttl=None`; 3600 until 2.1.0). Renewing a working session
+    hourly swapped it for a new one the site may challenge (the overnight test above). An accepted
+    warm-up is the only thing kept: a failed one (HTTP 503, no connection) is still retried.
+  - **The cache key changed on purpose** (`<site>_kept_session_<browser>`). Versions ≤ 2.1.0 delete a
+    row older than an hour, and ≤ 2.0.1 may store a challenged session, so a shared key would let an
+    older install on the same machine destroy a kept session.
+  - **`_generation` is what makes one refusal cost one homepage visit.** A 403/452 is now the only
+    thing that renews a session, so a batch is normally refused together; on 2.1.0 six workers made
+    six visits, each discarding the session the last one had opened.
+  - **`_pacing.turn` and `wait_for_slot` are two things for a reason.** With slots alone, the
+    homepage visit queues BEHIND the batch and every request in front of it leaves with the refused
+    session. `turn` keeps one request at the front; a warm-up or a retry skips it.
+  - **`LoopLock`, not `asyncio.Lock`,** for any lock that outlives an event loop: a plain one that was
+    waited on in one `asyncio.run()` raises `RuntimeError` in the next (a 2.1.0 bug).
+  - **SEC, BOT, the earnings-call API and YouTube are not paced.** `weblink.set.or.th` is (it is under
+    `set.or.th`). Unit tests switch pacing off in `tests/conftest.py`; `test_pacing.py` turns it on.
+  - **Unknown:** how long past 4 hours a session lasts, and what happens when SET's own `charlot`
+    cookie (24 h) expires. The design does not depend on either: a refusal renews the session.
 - **`SessionManager.reset_instance()` matches on `"<site>_"`, not the bare site name:** instance keys are `f"{warmup_site}_{browser}"`, so the old bare `startswith(warmup_site)` made `reset_instance("set")` also match `settrade_chrome120` and silently close the Settrade session. Harmless until `settrade` landed (no two earlier site names were prefixes of one another); a test now pins it. Any future site name that extends an existing one has the same hazard.
 - **The analyst-consensus endpoint answers an uncovered symbol with HTTP 500, not 404:** `/api/set-fund/consensus/stock/{sym}/consensus` returns 500 for anything it has no consensus record for — **including valid SET common stocks** (`ABICO`), DRs (`GOOG80`) and warrants (`JAS-W4`). For a **listed** symbol it is therefore raised as a plain `FetchError(status_code=500)`, never `SymbolNotFoundError`: the suggester would emit the absurd "'ABICO' not found — did you mean 'ABICO'?" (the mirror of the DR-profile 404 gotcha above). A genuine server error is indistinguishable, so retry once before concluding a symbol is uncovered. ⚠️ **But a typo gets the same 500, and since 0.25.0 it is told apart:** on a 500, `_is_listed_symbol()` (`list.py`) consults the SET stock list — the in-process one if `get_stock_list()` already ran, otherwise **one** load per event loop (`include_indices=False`, `max_retries=0`; a failure is remembered and answers "unknowable") — and a symbol that is not listed raises `SymbolNotFoundError(status_code=500)` with a real `.suggestion`. Only the per-symbol table is classified; the whole-market summary (which passes `symbol="SET"`) never is. `tests/conftest.py` stubs the lookup to "unknowable" for every unit test, because a test that patches only the consensus fetcher would otherwise send a live SET request.
 - **A listed stock nobody covers returns ZEROS, not nulls:** `TCC`/`MORE`/`PROUD` answer HTTP 200 with `consensuses: []` **and every aggregate row filled with `0.0`** — a 0.0 target price is indistinguishable from a real one. The zeros are kept verbatim (repo convention: record the anomaly, never rewrite the payload); `AnalystConsensus.has_coverage` is the guard, and it is a **computed field** so it survives `model_dump()` into Parquet. The service also logs a warning.

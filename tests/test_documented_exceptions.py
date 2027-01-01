@@ -69,6 +69,7 @@ _ALLOWED_ELSEWHERE: dict[str, str] = {
     "TypeError": "builtin",
     "ImportError": "builtin",
     "OSError": "builtin",
+    "RuntimeError": "builtin",
     "AttributeError": "builtin",
     "Exception": "builtin",
     "BaseException": "builtin",

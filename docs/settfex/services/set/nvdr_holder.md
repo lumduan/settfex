@@ -283,7 +283,7 @@ async def main():
     config = FetcherConfig(
         timeout=60,
         max_retries=5,
-        rate_limit=1.0  # 1 second between requests
+        requests_per_second=1  # slower than the default of 2
     )
 
     service = NVDRHolderService(config=config)
